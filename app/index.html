@@ -208,6 +208,19 @@ pre.change{white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:
 #update{display:flex;align-items:center;gap:14px;padding:10px 24px;background:var(--hi);border-bottom:1px solid var(--strong);font-size:.85rem;color:var(--text)}
 #update[hidden]{display:none}#update span{flex:1;min-width:0}#update a{color:inherit;font-weight:700}
 @media(max-width:700px){.top .group{display:contents}.top #where{order:1;margin-left:auto}.top #msettings{order:2}.top #status{order:3;width:100%;justify-content:flex-end}.top #status .primary{white-space:nowrap}}
+#modes{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:14px;background:var(--inset);align-self:flex-start;flex:none}
+#modes button{display:flex;align-items:center;gap:7px;height:34px;min-width:40px;justify-content:center;padding:0 10px;margin:0;border:0;border-radius:11px;background:transparent;color:var(--mute);font-size:.8rem;font-weight:700}
+#modes button:hover{color:var(--text)}#modes button.on{background:var(--hi);color:var(--text);box-shadow:0 0 0 1px var(--strong)}
+#modes svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#modes img{width:20px;height:20px;object-fit:contain}
+body[data-mode=chat] #account,body[data-mode=code] #account{display:none}
+#folders{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}#folders[hidden]{display:none}
+.folder{display:inline-flex;align-items:center;gap:6px;padding:5px 6px 5px 11px;border:1px solid var(--strong);border-radius:999px;font-size:.8rem}
+.warn{font-size:.78rem;color:#fbbf24}
+.approval{margin-top:10px;padding:14px;border:1px solid var(--strong);border-radius:16px;background:var(--surf)}.approval .where{font-size:.8rem;color:var(--mute);margin:3px 0 8px;overflow-wrap:anywhere}.approval button{margin:8px 8px 0 0}
+pre.diff{max-height:260px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--inset);font-size:.75rem;line-height:1.5;white-space:pre}
+pre.diff .add{color:#4ade80}pre.diff .del{color:#f87171}
+.changed{margin-top:10px;font-size:.82rem}.changed summary{cursor:pointer;padding:3px 0}
+.saveas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-4px 0 12px}.saveas .field{width:min(340px,100%);margin:0}
 </style></head><body>
 <aside>
   <div class="logo"><img src="__LOGO__" alt="">AngelHosting AI</div>
@@ -230,6 +243,7 @@ pre.change{white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:
 </div></div>
 <script src="knowledge.js"></script>
 <script src="brain.js"></script>
+<script src="modes.js"></script>
 <script src="ui.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -256,7 +270,7 @@ let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.angel||"{}"))}ca
 let tab="general",run=null,seen=new WeakSet(),shownTab=null,shownChat;
 const calm=matchMedia("(prefers-reduced-motion: reduce)");
 const t=k=>L[S.lang][k];
-const save=()=>{try{localStorage.angel=JSON.stringify(S,(k,v)=>k==="images"||k==="files"?undefined:v)}catch(e){}};
+const save=()=>{try{localStorage.angel=JSON.stringify(S,(k,v)=>k==="images"||k==="files"||k==="approval"||k==="changes"?undefined:v)}catch(e){}};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const icon=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
 const I={general:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6",appearance:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",capabilities:"M13 2 4 14h7l-1 8 9-12h-7z",personal:"M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",data:"M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",theme:"M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z",language:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2c3 3 3 17 0 20-3-3-3-17 0-20"};
@@ -272,7 +286,7 @@ function render(){
  look();
  $("new").textContent="+ "+t("new");sendState();$("q").placeholder=t("ask").replace("Seraph",S.model);$("note").textContent=(cloud()?"Cloud mode: what you send is processed on AngelHosting's host. ":"")+t("note").replace("Seraph",S.model);paintWhere();$("title").textContent=t("settings");
  document.querySelector(".uname").textContent=S.name||t("user");document.querySelector(".avatar").textContent=(S.name||t("user"))[0].toUpperCase();
- $("chats").replaceChildren(...S.chats.map(c=>{const b=el("button","item"+(c.id===S.cur?" active":""),c.title);b.onclick=()=>set("cur",c.id);return b}));
+ $("chats").replaceChildren(...S.chats.filter(c=>(c.mode||"host")===(S.mode||"host")).map(c=>{const b=el("button","item"+(c.id===S.cur?" active":""),c.title);b.onclick=()=>set("cur",c.id);return b}));
  const m=$("menu");m.replaceChildren();
  [["settings",()=>{m.hidden=true;$("overlay").hidden=false;renderSettings()}],["theme",()=>set("theme",document.documentElement.classList.contains("light")?"dark":"light")]].forEach(([k,f])=>{const b=el("button","item");b.innerHTML=icon(I[k]);b.append(t(k));b.onclick=f;m.append(b)});
  const lr=el("div","item");lr.innerHTML=icon(I.language);lr.append(t("language"),seg([["ru","RU"],["en","EN"]],S.lang,v=>set("lang",v)));m.append(lr);
@@ -291,8 +305,8 @@ function sendState(){const s=$("send");s.textContent=t(run?"stop":"send");s.inne
 function renderLog(){
  const col=el("div","col"),c=chat(),switched=shownChat!==S.cur,stick=switched||near(),top=$("log").scrollTop;shownChat=S.cur;
  if(switched)col.classList.add("enter");
- if(!c){col.append(el("div","hello",t("hello")+(S.name?", "+S.name:"")+"?"));
-  const sug=el("div","chips center");["Show my servers","Create a server","Ask me a few questions","What is the newest Minecraft version?","What is my balance?"].forEach(q=>{const b=el("button","chip",q);b.onclick=()=>{$("q").value=q;send()};sug.append(b)});col.append(sug)}
+ if(!c){const here=typeof MODE==="object"&&S.mode!=="host"?MODE[S.mode]:null;col.append(el("div","hello",(here?here.hello:t("hello"))+(S.name?", "+S.name:"")+"?"));
+  const sug=el("div","chips center");(here?here.ideas:["Show my servers","Create a server","Ask me a few questions","What is the newest Minecraft version?","What is my balance?"]).forEach(q=>{const b=el("button","chip",q);b.onclick=()=>{$("q").value=q;send()};sug.append(b)});col.append(sug)}
  else c.msgs.forEach((x,i)=>{
   const fresh=!switched&&!seen.has(x)?" enter":"";seen.add(x);
   if(x.me){const me=el("div","me"+fresh,x.text);if(x.images){const im=el("img","shot");im.src=x.images[0];me.prepend(im)}if(x.fileNames)me.prepend(el("div","filechip",x.fileNames.join(", ")));col.append(me);return}
@@ -386,7 +400,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.3.0";
+const VERSION="1.4.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -447,7 +461,7 @@ async function ping(){if(loading||run)return;await refresh();showStatus()}
 const chatWith=(signal,id)=>async(messages,{tools,onText,...options})=>{
  const remote=cloud();let r;
  try{r=await fetch((remote?CLOUD:"http://127.0.0.1:"+st.port)+"/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+(remote?S.cloudCode:st.key)},
-  body:JSON.stringify({messages,...(remote?{model:id}:{}),...options,...(tools?{tools}:{}),stream:true,repeat_penalty:1.05,frequency_penalty:0.2,chat_template_kwargs:{enable_thinking:false}})})}
+  body:JSON.stringify({messages,...(remote?{model:id}:{}),repeat_penalty:1.05,frequency_penalty:0.2,...options,...(tools?{tools}:{}),stream:true,chat_template_kwargs:{enable_thinking:false}})})}
  catch(e){if(!remote||signal.aborted)throw e;cloudState="";throw {error:"Could not reach the cloud. Check your internet connection."}}
  if(!r.ok){
   if(remote){cloudState="";const why=(await r.json().catch(()=>({}))).error;throw {error:typeof why==="string"?why:r.status===413?"That is too large to send.":"The cloud is offline right now."}}
@@ -489,7 +503,7 @@ function generate(c,m){
  const io={chat:chatWith(abort.signal,mid(m.model,m.version)),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
   status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
- brain.run({model:m.model.toLowerCase(),messages,think:S.think,web:S.web!==false,account:accountSummary(),agent:!!account&&S.consent===2,...modelSettings()},io).then(r=>{
+ workRun(c,m,messages,io).then(r=>{
   if(run!==mine)return;
   m.sec=Math.max(1,Math.round((Date.now()-start)/1000));m.thinking=r.thinking||"";
   if(r.sources.length)m.sources=r.sources;if(r.choices.length>1)m.choices=r.choices;if(r.steps.length)m.steps=r.steps;
@@ -500,11 +514,11 @@ function generate(c,m){
 }
 function send(){
  const text=$("q").value.trim();if((!text&&!attached&&!docs.length)||run)return;
- let c=chat();if(!c){c={id:Date.now(),title:text.slice(0,40)||docs[0]?.name||"Picture",msgs:[]};S.chats.unshift(c);S.cur=c.id}
+ let c=chat();if(!c){c={id:Date.now(),title:text.slice(0,40)||docs[0]?.name||"Picture",mode:S.mode,msgs:[]};S.chats.unshift(c);S.cur=c.id}
  const m={model:S.model,version:version(S.model)},mine={me:true,text:text||(docs.length?"What does this file show? Point out any problem.":"What is in this picture?")};if(attached)mine.images=[attached];if(docs.length){mine.files=docs;mine.fileNames=docs.map(f=>f.name);docs=[]}setAttached(null);c.msgs.push(mine,m);$("q").value="";$("q").style.height="auto";
  render();
- if(!mine.images&&!mine.files&&route(c,m,text))return;
- if(!isLoaded()){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right. Account actions work without it.":"Load "+title()+" first (top right) to ask general questions. Account actions work without it.";save();renderLog();return}
+ if(!mine.images&&!mine.files&&(c.mode||"host")==="host"&&route(c,m,text))return;
+ if(!isLoaded()){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right. Account actions work without it.":"Load "+title()+" first (top right) "+((c.mode||"host")==="host"?"to ask general questions. Account actions work without it.":"to start.");save();renderLog();return}
  generate(c,m);
 }
 function setAttached(url){attached=url;const p=$("preview");p.hidden=!url;p.replaceChildren();
@@ -547,5 +561,5 @@ if(!["Halo","Cherub"].includes(S.model))S.model="Seraph";
 ping().then(()=>modelPicker());setInterval(ping,5000);
 $("msettings").innerHTML=svg("sliders");
 render();$("q").focus();checkUpdate();
-</script><script src="agent.js"></script>
+</script><script src="agent.js"></script><script src="work.js"></script>
 </body></html>

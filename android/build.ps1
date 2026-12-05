@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force "$build\assets", "$build\classes", "$build\d
 
 # the same interface as on Windows
 $e = "$src\app\electron"
-Copy-Item "$e\ui.js", "$e\agent.js", "$e\brain.js", "$e\knowledge.js", "$e\manifest.json", "$src\android\android.js" "$build\assets\"
+Copy-Item "$e\ui.js", "$e\agent.js", "$e\brain.js", "$e\modes.js", "$e\work.js", "$e\knowledge.js", "$e\manifest.json", "$src\android\android.js" "$build\assets\"
 $logo = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$src\ref\public\logo.png"))
 $html = [IO.File]::ReadAllText("$src\app\index.html", [Text.Encoding]::UTF8).Replace('__LOGO__', $logo)
 $html = $html.Replace("'self'", "file:").Replace('<script src="knowledge.js">', "<script src=`"android.js`"></script>`n<script src=`"knowledge.js`">")

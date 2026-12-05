@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, net, shell } = require('electron');
 const path = require('path');
 const account = require('./account');
 const engine = require('./engine');
+const code = require('./code');
 
 let win = null;
 
@@ -32,6 +33,7 @@ handle('web-search', async query => {
     signal: AbortSignal.timeout(9000) });
   return r.status === 200 ? (await r.text()).slice(0, 400000) : '';
 });
+handle('code', (name, args) => code.call(win, name, args));
 handle('ah-connect', () => account.connect(win));
 handle('ah-disconnect', () => account.disconnect());
 handle('ah-api', (name, args) => account.call(name, args));

@@ -229,7 +229,7 @@
     const agent = name === 'cherub' && body.agent && !image && !!io.tool;
     if (body.web && !image && !pasted && !checked.length && shouldSearch(question)) await search(queryFrom(question), io, out);
 
-    const length = Math.min(Math.max(Number(body.length) || 900, 100), 1500);
+    const length = Math.min(Math.max(Number(body.length) || 1500, 100), 4000);
     const turns = history.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: clip(String(m.content || ''), name === 'cherub' && m === history.at(-1)) + (m.files?.length ? attached(m.files, m === history.at(-1) ? room : 1500) : '') }));
     if (image) turns[turns.length - 1].content = [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: question }];
     const custom = String(body.instructions || '').slice(0, 1000).trim();
@@ -280,7 +280,7 @@
     // agent steps: look things up, feed the result back, until it answers or asks to act
     let looked = 0;
     const done = new Set();
-    while (agent && looked < 6) {
+    while (agent && looked < 12) {
       const step = reply.calls.find(c => READS.some(t => t.function.name === c.name));
       if (!step) break;
       // asking for the same thing again means it is stuck: make it answer with what it has
@@ -301,7 +301,7 @@
       turns.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: step.name, arguments: JSON.stringify(a) } }] },
         { role: 'tool', tool_call_id: id, content: excerpt(redact(result), 6000) });
       // account data has been read, so nothing more goes to a search engine on this turn
-      reply = await ask(looked < 6 ? [...ASKING, ...account.filter(t => !lookOnly || t.function.name !== 'power_server'), ...READS, ...changes] : null);
+      reply = await ask(looked < 12 ? [...ASKING, ...account.filter(t => !lookOnly || t.function.name !== 'power_server'), ...READS, ...changes] : null);
     }
     const usable = [...ASKING, ...ACCOUNT.filter(t => !lookOnly || t.function.name !== 'power_server'), ...(agent ? changes : [])];
     const call = reply.calls.find(c => usable.some(t => t.function.name === c.name));
@@ -325,5 +325,5 @@
     return out;
   }
 
-  globalThis.brain = { run, parse, shouldSearch, redact, excerpt };
+  globalThis.brain = { run, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
 })();

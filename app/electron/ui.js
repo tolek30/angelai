@@ -256,7 +256,7 @@ async function downloadModel() {
 }
 
 // ---- model settings (top right) ----
-const MODEL_DEFAULTS = { temperature: 0, length: 700, instructions: '' };
+const MODEL_DEFAULTS = { temperature: 0, length: 1500, instructions: '' };
 const modelSettings = () => { S.models = S.models || {}; return S.models[S.model] = { ...MODEL_DEFAULTS, ...S.models[S.model] }; };
 
 function toggleModelPanel(force) {
@@ -276,7 +276,7 @@ function toggleModelPanel(force) {
   reset.onclick = () => { delete S.models[S.model]; save(); toggleModelPanel(true); };
   p.append(el('h4', '', `${S.model} settings`),
     slider('Creativity', 'temperature', 0, 1, 0.1, v => v === 0 ? 'Precise' : v.toFixed(1)),
-    slider('Max reply length', 'length', 200, 1500, 100, v => `${v} tokens`),
+    slider('Max reply length', 'length', 200, 4000, 100, v => `${v} tokens`),
     el('label', '', 'Custom instructions'), text, reset);
   document.body.append(p);
 }

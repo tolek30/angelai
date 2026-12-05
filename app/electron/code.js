@@ -1,0 +1,188 @@
+// Code mode's access to this PC. Files are reachable only inside folders the user picked in a
+// Windows dialog, and every command is shown in a Windows dialog before it runs.
+const { app, dialog, shell } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', '__pycache__', '.venv', 'venv', 'target', '.gradle']);
+const SENSITIVE = /(^|[\\/])(\.env(\.[\w-]+)?|id_(rsa|ed25519|ecdsa)|[^\\/]*\.(pem|key|pfx|p12|jks|keystore|pass)|credentials(\.json)?|secrets?\.[\w]+|\.npmrc|\.netrc)$/i;
+const MAX_FILE = 400000;
+
+const store = () => path.join(app.getPath('userData'), 'code-folders.json');
+const skillsHome = () => path.join(app.getPath('userData'), 'skills');
+const folders = () => { try { return JSON.parse(fs.readFileSync(store(), 'utf8')).filter(f => fs.existsSync(f)); } catch { return []; } };
+const save = list => fs.writeFileSync(store(), JSON.stringify(list, null, 1));
+
+// each folder is known to the model by its name; two with the same name get a number
+function named() {
+  const seen = {};
+  return folders().map(dir => { const base = path.basename(dir); seen[base] = (seen[base] || 0) + 1; return { name: seen[base] > 1 ? `${base}-${seen[base]}` : base, dir }; });
+}
+
+const inside = (root, file) => { const r = path.relative(root, file); return r === '' || (!r.startsWith('..' + path.sep) && r !== '..' && !path.isAbsolute(r)); };
+// links are followed first, so a link cannot lead out of a folder
+function real(file) {
+  const rest = [];
+  let at = file;
+  while (!fs.existsSync(at) && path.dirname(at) !== at) { rest.unshift(path.basename(at)); at = path.dirname(at); }
+  return path.join(fs.realpathSync(at), ...rest);
+}
+function locate(given) {
+  const list = named();
+  if (!list.length) throw new Error('No folder has been added yet. Ask the user to press "Add folder".');
+  let text = String(given || '').trim().replace(/^["'`]+|["'`]+$/g, '');
+  let full, root;
+  if (path.isAbsolute(text) && !/^[\\/](?![\\/])/.test(text)) full = path.resolve(text);
+  else {
+    const parts = text.split(/[\\/]+/).filter(p => p && p !== '.');
+    root = list.find(f => f.name.toLowerCase() === (parts[0] || '').toLowerCase());
+    if (root) parts.shift(); else root = list[0];
+    full = path.resolve(root.dir, ...parts);
+  }
+  full = real(full);
+  root = list.find(f => inside(real(f.dir), full));
+  if (!root) throw new Error('That is outside the folders the user added.');
+  const rel = path.relative(real(root.dir), full).split(path.sep).join('/');
+  return { full, rel, shown: rel ? `${root.name}/${rel}` : root.name, root };
+}
+
+function text(file) {
+  const size = fs.statSync(file).size;
+  if (size > MAX_FILE) throw new Error('That file is too large to open.');
+  const data = fs.readFileSync(file);
+  if (data.subarray(0, 4000).includes(0)) throw new Error('That is not a text file.');
+  return data.toString('utf8');
+}
+
+function* walk(dir, depth = 0) {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    if (e.isSymbolicLink()) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!SKIP.has(e.name) && depth < 6) yield* walk(full, depth + 1); } else yield full;
+  }
+}
+
+// skills are folders holding a SKILL.md: the user's own, and any inside an added folder
+function skills() {
+  const homes = [skillsHome(), ...folders().flatMap(f => [path.join(f, '.skills'), path.join(f, '.claude', 'skills')])];
+  const found = new Map();
+  for (const home of homes) {
+    let entries = [];
+    try { entries = fs.readdirSync(home, { withFileTypes: true }); } catch {}
+    for (const e of entries) {
+      const file = path.join(home, e.name, 'SKILL.md');
+      if (!e.isDirectory() || found.has(e.name) || !fs.existsSync(file)) continue;
+      const head = fs.readFileSync(file, 'utf8').slice(0, 2000);
+      const about = /^description:\s*(.+)$/mi.exec(head)?.[1] || head.split('\n').find(l => l.trim() && !/^(---|#|name:)/.test(l)) || '';
+      found.set(e.name, { name: e.name, description: about.trim().slice(0, 160), file });
+    }
+  }
+  return [...found.values()].slice(0, 30);
+}
+
+const CALLS = {
+  folders: () => named(),
+  async add(_, win) {
+    const pick = await dialog.showOpenDialog(win, { title: 'Add a folder the AI may work in', properties: ['openDirectory', 'createDirectory'] });
+    if (pick.canceled || !pick.filePaths[0]) return named();
+    const dir = pick.filePaths[0];
+    // nothing that holds the whole user or system, and not this app's own settings
+    const holds = [os.homedir(), process.env.SystemRoot, process.env.ProgramFiles, process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean);
+    if (path.parse(dir).root === dir || holds.some(t => inside(dir, t)) || inside(process.env.SystemRoot || 'C:\\Windows', dir) || inside(app.getPath('userData'), dir))
+      return { error: 'Pick a project folder, not a whole drive, your user folder or a system folder.' };
+    save([...new Set([...folders(), dir])]);
+    return named();
+  },
+  remove({ dir }) { save(folders().filter(f => f !== dir)); return named(); },
+  list({ path: where }) {
+    if (!where && named().length > 1) return { text: named().map(f => f.name + '/').join('\n') };
+    const at = locate(where), lines = [];
+    for (const e of fs.readdirSync(at.full, { withFileTypes: true })) {
+      if (e.isDirectory()) lines.push(e.name + '/' + (SKIP.has(e.name) ? '  (skipped)' : ''));
+      else lines.push(`${e.name}  ${fs.statSync(path.join(at.full, e.name)).size} bytes`);
+    }
+    return { text: `${at.shown}/\n${lines.slice(0, 200).join('\n') || '(empty)'}${lines.length > 200 ? '\n...more' : ''}` };
+  },
+  read({ path: where, allowSensitive }) {
+    const at = locate(where);
+    if (SENSITIVE.test(at.full) && !allowSensitive) return { sensitive: true, path: at.shown };
+    return { path: at.shown, text: text(at.full) };
+  },
+  search({ query, path: where }) {
+    const want = String(query || '').toLowerCase(), hits = [];
+    if (!want) throw new Error('Give a word or phrase to search for.');
+    const places = where ? [locate(where).full] : named().map(f => f.dir);
+    let seen = 0;
+    for (const place of places) for (const file of walk(place)) {
+      if (++seen > 3000 || hits.length >= 60) break;
+      if (SENSITIVE.test(file)) continue;
+      let body;
+      try { body = text(file); } catch { continue; }
+      body.split('\n').forEach((line, i) => { if (hits.length < 60 && line.toLowerCase().includes(want)) hits.push(`${locate(file).shown}:${i + 1}: ${line.trim().slice(0, 160)}`); });
+    }
+    return { text: hits.join('\n') || 'Nothing found.' };
+  },
+  // works out what a change would do, without making it
+  preview({ path: where, content, find, replace }) {
+    const at = locate(where);
+    if (/(^|\/)\.git(\/|$)/.test(at.rel) || !at.rel) throw new Error('That cannot be written to.');
+    const before = fs.existsSync(at.full) ? text(at.full) : null;
+    let after = content;
+    if (find !== undefined) {
+      if (before === null) throw new Error('That file does not exist. Use write_file to create it.');
+      const eol = before.includes('\r\n') ? '\r\n' : '\n';
+      const fit = s => String(s).replace(/\r\n/g, '\n').split('\n').join(eol);
+      const parts = before.split(fit(find));
+      if (!find || parts.length === 1) throw new Error('The text to replace is not in the file. Read the file and copy it exactly.');
+      if (parts.length > 2) throw new Error('The text to replace is in the file more than once. Include more lines around it.');
+      after = parts.join(fit(replace ?? ''));
+    }
+    if (typeof after !== 'string' || after.length > MAX_FILE) throw new Error('The new content is missing or too large.');
+    return { path: at.shown, before, after, sensitive: SENSITIVE.test(at.full) };
+  },
+  // writes only if the file is still as it was when the change was shown; after = null removes a file this app made
+  apply({ path: where, before, after }) {
+    const at = locate(where);
+    const now = fs.existsSync(at.full) ? text(at.full) : null;
+    if (now !== before) throw new Error('The file changed in the meantime, so nothing was written.');
+    if (after === null) fs.unlinkSync(at.full);
+    else { fs.mkdirSync(path.dirname(at.full), { recursive: true }); fs.writeFileSync(at.full, after); }
+    return { path: at.shown };
+  },
+  async run({ command, folder }, win) {
+    const at = locate(folder);
+    const line = String(command || '').trim();
+    if (!line || line.length > 2000) throw new Error('No command, or it is too long.');
+    const answer = await dialog.showMessageBox(win, { type: 'warning', title: 'Run a command?', message: 'The AI wants to run this command on your PC:',
+      detail: `${line}\n\nIn: ${at.full}\n\nA command can change anything your Windows account can, also outside this folder. Run it only if you understand it.`,
+      buttons: ['Do not run', 'Run'], defaultId: 0, cancelId: 0, noLink: true });
+    if (answer.response !== 1) return { refused: true };
+    return new Promise(done => {
+      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', line], { cwd: at.full, windowsHide: true });
+      let output = '';
+      const add = d => { output = (output + d).slice(-12000); };
+      child.stdout.on('data', add);
+      child.stderr.on('data', add);
+      const timer = setTimeout(() => { add('\n(stopped after 2 minutes)'); spawn('taskkill', ['/pid', String(child.pid), '/t', '/f']); }, 120000);
+      child.on('error', e => { clearTimeout(timer); done({ code: -1, output: e.message }); });
+      child.on('close', code => { clearTimeout(timer); done({ code, output: output.trim() || '(no output)' }); });
+    });
+  },
+  skills: () => skills().map(({ name, description }) => ({ name, description })),
+  skill({ name }) {
+    const found = skills().find(s => s.name.toLowerCase() === String(name || '').toLowerCase());
+    if (!found) throw new Error('There is no skill with that name.');
+    return { text: fs.readFileSync(found.file, 'utf8').slice(0, 8000) };
+  },
+  async openSkills() { fs.mkdirSync(skillsHome(), { recursive: true }); await shell.openPath(skillsHome()); return true; },
+};
+
+async function call(win, name, args) {
+  if (!Object.hasOwn(CALLS, name)) return { error: 'Unknown action.' };
+  try { return await CALLS[name](args || {}, win); } catch (e) { return { error: e.message }; }
+}
+module.exports = { call };

@@ -3,6 +3,8 @@ AngelHosting AI
 
 A chat app for Windows and Android that helps with game servers and AngelHosting accounts.
 
+Three modes: **AngelHosting** (servers and account), **Chat** (general assistant) and **Code** (Windows only: works inside folders you add, asks before changes and commands, reads `SKILL.md` skills).
+
 - **Local:** the model runs on your own device (llama.cpp).
 - **Cloud:** Seraph, Halo or Cherub runs on an AngelHosting host, one model in memory at a time. You need an access code. Messages, attached files and any server details the app reads are sent to the host and are not saved there.
 

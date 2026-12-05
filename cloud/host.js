@@ -19,7 +19,7 @@ const CODES = path.join(HOME, 'codes.json');
 const MODELS = path.join(DATA, 'models');
 const SERVER = path.join(process.env.LOCALAPPDATA, 'Programs', 'angelhosting-ai', 'resources', 'llama', 'llama-server.exe');
 const PORT = Number(process.env.AH_CLOUD_PORT) || 8787, ENGINE = PORT + 1;
-const MAX_BODY = 12 * 1024 * 1024, MAX_QUEUE = 4, PER_MINUTE = 30, TIME_LIMIT = 5 * 60 * 1000;
+const MAX_BODY = 12 * 1024 * 1024, MAX_QUEUE = 4, PER_MINUTE = 90, TIME_LIMIT = 10 * 60 * 1000;
 
 fs.mkdirSync(HOME, { recursive: true });
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } };
@@ -59,7 +59,7 @@ function over(key, limit) {
 
 // ---- only known fields reach the engine, and pictures must be inside the request ----
 function clean(body) {
-  if (!body || !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 80) return null;
+  if (!body || !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 120) return null;
   const messages = [];
   for (const m of body.messages) {
     if (!m || !['system', 'user', 'assistant', 'tool'].includes(m.role)) return null;
@@ -82,7 +82,7 @@ function clean(body) {
     messages.push(turn);
   }
   const out = { messages, stream: true, chat_template_kwargs: { enable_thinking: false } };
-  for (const [key, min, max] of [['temperature', 0, 1.5], ['top_p', 0, 1], ['top_k', 0, 200], ['min_p', 0, 1], ['max_tokens', 1, 2048],
+  for (const [key, min, max] of [['temperature', 0, 1.5], ['top_p', 0, 1], ['top_k', 0, 200], ['min_p', 0, 1], ['max_tokens', 1, 4096],
     ['repeat_penalty', 0.8, 1.5], ['frequency_penalty', 0, 1], ['presence_penalty', 0, 1]])
     if (Number.isFinite(body[key])) out[key] = Math.min(max, Math.max(min, body[key]));
   out.max_tokens ??= 1024;
