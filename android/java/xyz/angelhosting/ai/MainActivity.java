@@ -30,6 +30,9 @@ public class MainActivity extends Activity {
   private WebView web;
   private Models models;
   private Account account;
+  private Updates updates;
+  private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+  private Runnable waiting;
   private ValueCallback<Uri[]> picking;
   private final ExecutorService background = Executors.newFixedThreadPool(3);
 
@@ -68,7 +71,20 @@ public class MainActivity extends Activity {
       }
     });
     setContentView(web);
-    web.loadUrl("file:///android_asset/index.html");
+    updates = new Updates(this);
+    show();
+  }
+
+  // the installed pages, or a newer signed update; a broken update falls back by itself
+  private void show() {
+    String update = updates.page();
+    if (waiting != null) handler.removeCallbacks(waiting);
+    web.getSettings().setAllowFileAccess(update != null);
+    if (update != null) {
+      waiting = () -> { updates.discard(); show(); };
+      handler.postDelayed(waiting, 20000);
+    }
+    web.loadUrl(update != null ? update : "file:///android_asset/index.html");
   }
 
   @Override
@@ -109,6 +125,14 @@ public class MainActivity extends Activity {
   }
 
   private class Bridge {
+    @JavascriptInterface public void ready() { runOnUiThread(() -> { if (waiting != null) handler.removeCallbacks(waiting); }); }
+    @JavascriptInterface public void update(int id, String url, String signature) {
+      background.execute(() -> {
+        JSONObject done = updates.install(url, signature);
+        reply(id, done.toString());
+        if (!done.has("error")) handler.postDelayed(MainActivity.this::show, 800);
+      });
+    }
     @JavascriptInterface public String status() { return models.status(); }
     @JavascriptInterface public boolean download(String model) { return models.download(model); }
     @JavascriptInterface public boolean start(String model) { return models.start(model); }

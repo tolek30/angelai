@@ -208,3 +208,5 @@ showStatus = function () { drawStatus(); if (S.mode !== 'host') $('q').placehold
 
 if (canCode) { folders(); loadSkills(); }
 render();
+// tells the shell that this version of the pages works
+window.seraph.ready?.();

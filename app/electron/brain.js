@@ -196,6 +196,26 @@
     { question: 'Which software is involved?', options: ['Minecraft Java', 'Minecraft Bedrock', 'Node.js or Python', 'Not sure'] },
     { question: 'How experienced are you?', options: ['Just starting', 'Some experience', 'Very experienced'] }] } });
 
+  // reasoning levels: how long a model may think, and whether it reviews its own answer
+  const STEPS = 'First reason step by step inside <think></think>, then answer.';
+  const HARD = 'First reason inside <think></think>: say what is being asked, work through it step by step, try a second way, and check the result. Keep that under 900 words, close the tag, then give the answer.';
+  const LEVELS = { think: { tokens: 1400, prompt: STEPS }, deep: { tokens: 2000, prompt: STEPS }, xhigh: { tokens: 3000, prompt: HARD },
+    max: { tokens: 4096, prompt: HARD, check: true }, ultra: { tokens: 4096, prompt: HARD, check: true } };
+  // the smaller models have less memory for the conversation, so their replies are capped lower
+  const level = (name, id) => name === 'seraph' || !LEVELS[id] ? null : { ...LEVELS[id], tokens: Math.min(LEVELS[id].tokens, name === 'cherub' ? 4096 : 3000) };
+  const CHECK = '(Silently check your draft above for wrong facts, wrong sums, broken code and anything missed. Then write the whole corrected answer again, in full, with all of its code, as if this were your first reply. Do not mention the draft or the check.)';
+  // thinking that ran out of room before the answer began
+  const unfinished = text => text.includes('<think>') && !text.includes('</think>');
+  const answerOnly = text => text.split('</think>').pop().replace(/<\/?think>/g, '').trim();
+  // a review that comes back as a short remark must not replace a full answer
+  const better = (draft, next) => {
+    const a = answerOnly(draft), b = answerOnly(next || '');
+    if (!b || unfinished(next) || (a.includes('```') && !b.includes('```'))) return false;
+    // a remark about the draft is not an answer
+    if (/^(the |this |my )?(draft|logic|answer|code|solution|response)\b[^.\n]{0,40}\b(is|looks|seems) (sound|correct|accurate|fine|good)/i.test(b)) return false;
+    return !(a.length > 200 && b.length < a.length * 0.5);
+  };
+
   async function run(body, io) {
     const name = ['halo', 'cherub'].includes(body.model) ? body.model : 'seraph', Name = name[0].toUpperCase() + name.slice(1);
     const history = body.messages.slice(-10), question = String(history.at(-1).content || '').slice(0, 4000);
@@ -225,7 +245,7 @@
         { question: 'What does the console show last?', options: ['Out of memory', 'A plugin or mod error', 'Nothing useful', 'I have not looked'] }] } });
 
     let plan = [];
-    const think = name !== 'seraph' &&(body.think === 'think' || body.think === 'deep') ? body.think : null;
+    const think = level(name, body.think);
     const pasted = files.length > 0 || (name === 'cherub' && /\n|Exception|\bERROR\b/.test(question));
     const checked = image ? [] : fixes(String(history.at(-1).content || '') + files.map(f => excerpt(f.text, 4000)).join('\n'));
     const agent = name === 'cherub' && body.agent && !image && !!io.tool;
@@ -245,11 +265,11 @@
     const ask = (tools, more = '') => {
       io.status(think ? 'Thinking' : image ? 'Looking at the picture' : out.sources.length ? 'Writing an answer from the results' : 'Thinking');
       let system = ({ halo: HALO, cherub: CHERUB, seraph: SERAPH })[name] + extra + (out.sources.length ? evidence(out.sources) : '') + more;
-      if (think) system += '\nFirst reason step by step inside <think></think>, then answer.';
+      if (think) system += '\n' + think.prompt;
       if (agent && tools) system += AGENT;
       if (plan.length) system += '\nYour to-do list for this request:\n' + plan.map((x, i) => `${i + 1}. ${x}`).join('\n');
       return io.chat([{ role: 'system', content: system }, ...turns], {
-        tools, max_tokens: think === 'deep' ? 2000 : think ? 1400 : name === 'seraph' ? Math.min(length, 300) : length,
+        tools, max_tokens: think ? think.tokens : name === 'seraph' ? Math.min(length, 300) : length,
         temperature: Math.min(Math.max(Number(body.temperature) || 0, 0), 1),
         onText: raw => {
           if (raw.includes('<think>') && !raw.includes('</think>')) return io.status('Thinking', '');
@@ -312,6 +332,17 @@
       out.tool = call;
     }
     let text = stray(reply.text);
+    if (unfinished(text) && !out.tool) {
+      turns.push({ role: 'user', content: '(Stop reasoning and give the answer now.)' });
+      text = answerOnly(stray((await ask(null)).text));
+    }
+    if (think?.check && text && !out.tool) {
+      const thought = text.includes('</think>') ? text.split('</think>')[0] + '</think>' : '';
+      turns.push({ role: 'assistant', content: answerOnly(text) }, { role: 'user', content: CHECK });
+      io.status('Checking the answer', '');
+      const next = stray((await ask(null)).text);
+      if (better(text, next)) text = thought + answerOnly(next);
+    }
     if (!text && !out.tool) {
       turns.push({ role: 'user', content: '(Answer in plain words now, without calling tools.)' });
       text = stray((await ask(null)).text) || 'I could not finish that. Try asking about one server at a time.';
@@ -327,5 +358,5 @@
     return out;
   }
 
-  globalThis.brain = { run, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
+  globalThis.brain = { run, level, CHECK, unfinished, answerOnly, better, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
 })();

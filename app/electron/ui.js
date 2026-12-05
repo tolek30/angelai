@@ -146,7 +146,7 @@ document.addEventListener('keydown', e => {
 }, true);
 
 // ---- model and version picker, next to the send button ----
-const THINKING = [['fast', 'Fast', 'Answers straight away'], ['think', 'Think', 'Reasons before answering'], ['deep', 'Deep', 'Longer reasoning and replies']];
+const THINKING = [['fast', 'Fast', 'Answers straight away'], ['think', 'Think', 'Reasons before answering'], ['deep', 'Deep', 'Longer reasoning and replies'], ['xhigh', 'XHigh', 'Reasons harder and checks as it goes'], ['max', 'Max', 'Also reviews its answer and fixes it'], ['ultra', 'Ultracode', 'Chat and Code: several AIs work on it']];
 const versionsOf = name => { const found = (st.models || []).filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => id.slice(name.length + 1)).sort(); return found.length ? found : ['0.5']; };
 const thinkingName = () => THINKING.find(t => t[0] === S.think)?.[1] || 'Fast';
 function choose(name, v) {

@@ -4,6 +4,7 @@ const path = require('path');
 const account = require('./account');
 const engine = require('./engine');
 const code = require('./code');
+const updates = require('./updates');
 
 let win = null;
 
@@ -17,11 +18,27 @@ else app.whenReady().then(() => {
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('closed', () => app.quit());   // the hidden account window must not keep the app alive
-  win.loadFile(path.join(__dirname, 'index.html'));
+  show();
 });
+
+// the installed pages, or a newer signed update; a broken update falls back by itself
+let waiting = null;
+function show() {
+  const { dir, updated } = updates.current();
+  clearTimeout(waiting);
+  if (updated) waiting = setTimeout(() => { updates.discard(); show(); }, 20000);
+  win.loadFile(path.join(dir, 'index.html'));
+}
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
 
 const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => win && e.sender === win.webContents ? fn(...args) : null);
+handle('update-ready', () => clearTimeout(waiting));
+handle('update-install', async (url, signature) => {
+  const done = await updates.install(url, signature);
+  // starting again picks up the new files everywhere, the model engine included
+  if (!done.error) setTimeout(() => { engine.stop(); app.relaunch(); app.exit(0); }, 800);
+  return done;
+});
 handle('models-status', () => engine.status());
 handle('models-download', model => engine.get(model));
 handle('models-start', model => engine.start(model));

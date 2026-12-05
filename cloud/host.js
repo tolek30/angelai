@@ -106,7 +106,7 @@ async function use(id) {
   if (engine?.id === id && engine.ready && engine.proc.exitCode === null) return;
   await stopEngine();
   const [model, projector] = filesOf(id), from = Date.now();
-  const args = ['-m', model, '--host', '127.0.0.1', '--port', String(ENGINE), ...(id.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99']),
+  const args = ['-m', model, '--host', '127.0.0.1', '--port', String(ENGINE), ...(MANIFEST[id].args || (id.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99'])),
     '--parallel', '1', '--jinja', '--no-webui', ...(projector ? ['--mmproj', projector, '--image-max-tokens', '1024'] : [])];
   say(`Loading ${id}...`);
   const mine = engine = { id, ready: false, proc: spawn(SERVER, args, { stdio: 'ignore', windowsHide: true, env: { ...process.env, LLAMA_API_KEY: engineKey } }) };

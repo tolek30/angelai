@@ -10,6 +10,8 @@
     download: async model => Native.download(model),
     start: async model => Native.start(model),
     stop: async () => Native.stop(),
+    update: (url, signature) => later(id => Native.update(id, url, signature)),
+    ready: async () => Native.ready(),
     connect: () => later(id => Native.connect(id)),
     disconnect: () => later(id => Native.disconnect(id)),
     api: (name, args) => later(id => Native.api(id, name, JSON.stringify(args || {}))),

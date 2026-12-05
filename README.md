@@ -34,6 +34,15 @@ and proxy a path on that web server to `127.0.0.1:8787`.
 ## Releasing an update
 
 Raise the version in `app/electron/package.json`, `android/AndroidManifest.xml` and `VERSION` in
-`app/index.html`, publish the builds, then change `version.json`. The app reads `version.json` each
-time it starts and shows a banner when it names a newer version. Download links must be on
-`https://angelhosting.xyz/` or `https://github.com/tolek30/angelai/`.
+`app/index.html`, run both build scripts, publish the builds, then change `version.json`. The app reads
+`version.json` each time it starts and shows a banner when it names a newer version. Download links must be
+on `https://angelhosting.xyz/` or `https://github.com/tolek30/angelai/`.
+
+### In-app updates (1.5.0 and later)
+
+Changes to the pages and shared logic do not need a new installer. After building, run
+`node make-bundle.js <version> <oldest shell that can use it> <folder>`, publish the two
+`.update.json` files, and add the contents of `bundles.json` to `version.json` as `"bundles"`.
+Apps then show **Update now**. Bundles are signed; the app refuses any that are not, and goes back to
+its installed files if an update does not start. Changes to `main.js`, `preload.js`, the engine or the
+Android Java code still need a new installer, so raise the oldest shell version when a bundle depends on one.

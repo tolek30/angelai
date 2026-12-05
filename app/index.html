@@ -91,6 +91,7 @@ button:active{transform:scale(.97)}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes blink{40%{opacity:.25;transform:translateY(-3px)}}
 .caret>*:last-child::after{content:"▍";color:var(--mute);animation:fade .6s infinite alternate}
+.use{margin-top:6px;font-size:.72rem;color:var(--mute);font-variant-numeric:tabular-nums}
 .acts{display:flex;gap:4px;margin-top:6px;opacity:0;transition:opacity .2s}
 .bot:hover .acts,.bot:focus-within .acts,.bot:last-child .acts{opacity:1}
 .acts button{font-size:.75rem;color:var(--mute);padding:5px 10px;border-radius:10px}.acts button:hover{background:var(--hi);color:var(--text)}
@@ -313,13 +314,14 @@ function renderLog(){
   const d=el("div","bot"+fresh),live=run&&run.m===x;d.append(el("div","who",x.model+(x.version?" "+x.version:"")));
   if(x.plan){const todo=el("ul","todo");for(const p of x.plan){const item=typeof p==="string"?{text:p,state:""}:p;todo.append(el("li",item.state,item.text))}d.append(el("div","todo-title","To-do"),todo)}
   if(x.steps)for(const step of x.steps)d.append(el("div","step",step));
-  if(x.widget){d.append(renderWidget(c,x));if(x.sources)d.append(sources(x));col.append(d);return}
+  if(x.widget){d.append(renderWidget(c,x));if(x.sources)d.append(sources(x));if(x.use&&!live)d.append(usage(x));col.append(d);return}
   if(x.thinking){const k=el("details","thought");k.open=!!x.open;k.ontoggle=()=>x.open=k.open;k.append(el("summary","",`${t("thought")} ${x.sec||1}s`),el("p","",x.thinking));d.append(k)}
   if(live){const box=el("div");box.dataset.live="";box.append(...liveParts(x));d.append(box)}
   else if(x.key){const body=el("div","text");body.append(md(x.key==="stopped"?t("stopped"):full(x)));d.append(body)}
   else d.append(el("div","hint","This reply was interrupted."));
   if(x.sources&&!live)d.append(sources(x));
   if(x.choices&&!live&&i===c.msgs.length-1){const pick=el("div","chips choices");x.choices.forEach(o=>{const b=el("button","chip",o);b.onclick=()=>{if(run)return;$("q").value=o;send()};pick.append(b)});d.append(pick)}
+  if(x.use&&!live)d.append(usage(x));
   if(!live){const acts=el("div","acts"),cp=el("button","",t("copy")),re=el("button","",t("again"));
    cp.onclick=()=>navigator.clipboard.writeText(full(x)).then(()=>{cp.textContent=t("copied");setTimeout(()=>cp.textContent=t("copy"),1500)},()=>{});
    re.onclick=()=>{if(run||!isLoaded())return;c.msgs[i]={model:S.model,version:version(S.model)};generate(c,c.msgs[i])};
@@ -400,7 +402,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.4.1";
+const VERSION="1.5.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -409,9 +411,21 @@ async function checkUpdate(){
   const bar=$("update"),link=String((window.Native?v.android:v.windows)||""),x=el("button","link","Dismiss");
   const words=el("span","","Update "+v.version+" is available"+(v.notes?": "+String(v.notes).slice(0,160):"."));
   bar.replaceChildren(words);
-  // only AngelHosting's own download places are ever linked
-  if(/^https:\/\/(angelhosting\.xyz\/|github\.com\/tolek30\/angelai\/)/.test(link)){const a=el("a","","Download");a.href=link;a.target="_blank";a.rel="noopener noreferrer";bar.append(a)}
+  // where possible the app updates itself; the installer is the fallback
+  const pack=(v.bundles||{})[window.Native?"android":"windows"];
+  const get=()=>{if(/^https:\/\/(angelhosting\.xyz\/|github\.com\/tolek30\/angelai\/)/.test(link)){const a=el("a","","Download");a.href=link;a.target="_blank";a.rel="noopener noreferrer";bar.insertBefore(a,x)}};
   x.type="button";x.onclick=()=>bar.hidden=true;bar.append(x);bar.hidden=false;
+  if(window.seraph.update&&pack&&pack.url&&pack.signature){
+   const now=el("button","link","Update now");now.type="button";
+   now.onclick=async()=>{
+    if(run){words.textContent="Wait for the reply to finish, then update.";return}
+    now.disabled=true;words.textContent="Downloading "+v.version+"…";
+    const r=await window.seraph.update(String(pack.url),String(pack.signature)).catch(()=>null);
+    if(r&&!r.error){words.textContent="Installed. Restarting…";now.remove();return}
+    words.textContent=(r&&r.error)||"The update did not work.";now.remove();get();
+   };
+   bar.insertBefore(now,x);
+  }else get();
  }catch(e){}
 }
 async function refresh(){
@@ -467,19 +481,20 @@ const chatWith=(signal,id)=>async(messages,{tools,onText,...options})=>{
   if(remote){cloudState="";const why=(await r.json().catch(()=>({}))).error;throw {error:typeof why==="string"?why:r.status===413?"That is too large to send.":"The cloud is offline right now."}}
   throw {error:r.status===400?"This conversation is too long. Start a new chat.":"The model could not answer."};
  }
- const reader=r.body.pipeThrough(new TextDecoderStream()).getReader(),calls=[];let buffer="",text="";
+ const reader=r.body.pipeThrough(new TextDecoderStream()).getReader(),calls=[];let buffer="",text="",timings=null;
  for(;;){
   const {value,done}=await reader.read();if(done)break;
   buffer+=value;const lines=buffer.split("\n");buffer=lines.pop();
   for(const line of lines){
    if(!line.startsWith("data: ")||line.includes("[DONE]"))continue;
    const data=JSON.parse(line.slice(6));if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
+   if(data.timings)timings=data.timings;
    const delta=data.choices?.[0]?.delta||{};
    if(delta.content){text+=delta.content;onText?.(text)}
    for(const c of delta.tool_calls||[]){const x=calls[c.index||0]??={name:"",args:""};x.name+=c.function?.name||"";x.args+=c.function?.arguments||""}
   }
  }
- return {text,calls:calls.filter(Boolean).map(c=>{let args={};try{args=JSON.parse(c.args||"{}")}catch(e){}return {name:c.name,args}})};
+ return {timings,text,calls:calls.filter(Boolean).map(c=>{let args={};try{args=JSON.parse(c.args||"{}")}catch(e){}return {name:c.name,args}})};
 };
 // redraw only the reply being written, so the rest of the chat stays still
 function paint(m){
@@ -491,6 +506,11 @@ function liveParts(m){
  if(m.partial){const body=el("div","text caret");body.append(md(m.partial));parts.push(body)}
  return parts;
 }
+function usage(x){
+ const u=x.use,n=v=>v.toLocaleString("en-US");
+ const parts=u.calls?[n(u.out)+" tokens out",n(u.in)+" in",u.ms?(u.out/u.ms*1000).toFixed(1)+" tok/s":"speed not reported",...(u.calls>1?[u.calls+" model calls"]:[])]:["Built-in answer","0 tokens"];
+ return el("div","use",[...parts,...(u.calls?[(x.sec||1)+" s"]:[])].join(" · "));
+}
 function generate(c,m){
  m.version=m.version||version(m.model);
  if(!has(mid(m.model,m.version))){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right.":"Load "+m.model+" "+m.version+" first (top right).";save();renderLog();return}
@@ -500,7 +520,9 @@ function generate(c,m){
  m.status="Thinking";
  const messages=c.msgs.slice(0,c.msgs.indexOf(m)).map(x=>({role:x.me?"user":"assistant",content:x.me?x.text:x.widget?widgetText(x):x.reply||"",images:x.images,files:x.files})).filter(x=>x.content);
  let queued=false;
- const io={chat:chatWith(abort.signal,mid(m.model,m.version)),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
+ const use=m.use={in:0,out:0,ms:0,calls:0};
+ const count=ask=>async(a,b)=>{const r=await ask(a,b),x=r.timings;use.calls++;if(x){use.in+=(x.prompt_n||0)+(x.cache_n||0);use.out+=x.predicted_n||0;use.ms+=x.predicted_ms||0}return r};
+ const io={chat:count(chatWith(abort.signal,mid(m.model,m.version))),...(cloud()?{chatAs:id=>count(chatWith(abort.signal,id)),team:Object.fromEntries([...cloudModels].sort().map(id=>[id.split("-")[0],id]))}:{}),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
   status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
  workRun(c,m,messages,io).then(r=>{
@@ -517,6 +539,7 @@ function send(){
  let c=chat();if(!c){c={id:Date.now(),title:text.slice(0,40)||docs[0]?.name||"Picture",mode:S.mode,msgs:[]};S.chats.unshift(c);S.cur=c.id}
  const m={model:S.model,version:version(S.model)},mine={me:true,text:text||(docs.length?"What does this file show? Point out any problem.":"What is in this picture?")};if(attached)mine.images=[attached];if(docs.length){mine.files=docs;mine.fileNames=docs.map(f=>f.name);docs=[]}setAttached(null);c.msgs.push(mine,m);$("q").value="";$("q").style.height="auto";
  render();
+ m.use={in:0,out:0,ms:0,calls:0};
  if(!mine.images&&!mine.files&&(c.mode||"host")==="host"&&route(c,m,text))return;
  if(!isLoaded()){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right. Account actions work without it.":"Load "+title()+" first (top right) "+((c.mode||"host")==="host"?"to ask general questions. Account actions work without it.":"to start.");save();renderLog();return}
  generate(c,m);

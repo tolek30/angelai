@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const nets = require('net');
-const MANIFEST = require('./manifest.json');
+const MANIFEST = require('./updates').manifest();
 const BASE = 'https://angelhosting.xyz/ai-models/';
 
 const dir = () => path.join(app.getPath('userData'), 'models');
@@ -99,7 +99,7 @@ async function start(model) {
   stop();
   port = await freePort(); key = crypto.randomBytes(24).toString('hex'); error = '';
   const files = MANIFEST[model].files.map(f => path.join(dir(), f.name));
-  const args = ['-m', files[0], '--host', '127.0.0.1', '--port', String(port), ...(model.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99']), '--jinja', '--no-webui'];
+  const args = ['-m', files[0], '--host', '127.0.0.1', '--port', String(port), ...(MANIFEST[model].args || (model.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99'])), '--jinja', '--no-webui'];
   if (files[1]) args.push('--mmproj', files[1], '--image-max-tokens', '1024');
   server = spawn(llama(), args, { windowsHide: true, stdio: 'ignore', env: { ...process.env, LLAMA_API_KEY: key } });
   running = model;
