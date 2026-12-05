@@ -1,4 +1,8 @@
 {
+ "cherub-0.6": {"desktop": true, "draft": "mtp-cherub-q4.gguf", "files": [
+  {"name": "cherub-q4.gguf", "size": 5680522464, "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"},
+  {"name": "cherub-mmproj-f16.gguf", "size": 918166080, "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"},
+  {"name": "mtp-cherub-q4.gguf", "size": 1568425472, "sha256": "489a20b361706bbecbeddc448f217062896f6213458bd14a54f29a33287201de"}]},
  "cherub-0.5": {"desktop": true, "files": [
    {"name": "cherub-q4.gguf", "size": 5680522464, "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"},
    {"name": "cherub-mmproj-f16.gguf", "size": 918166080, "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"}]},

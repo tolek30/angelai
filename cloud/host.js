@@ -107,7 +107,8 @@ async function use(id) {
   await stopEngine();
   const [model, projector] = filesOf(id), from = Date.now();
   const args = ['-m', model, '--host', '127.0.0.1', '--port', String(ENGINE), ...(MANIFEST[id].args || (id.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99'])),
-    '--parallel', '1', '--jinja', '--no-webui', ...(projector ? ['--mmproj', projector, '--image-max-tokens', '1024'] : [])];
+    '--parallel', '1', '--jinja', '--no-webui', ...(projector ? ['--mmproj', projector, '--image-max-tokens', '1024'] : []),
+    ...(MANIFEST[id].draft ? ['--spec-type', 'draft-mtp', '-md', path.join(MODELS, MANIFEST[id].draft), '--spec-draft-n-max', '3'] : [])];
   say(`Loading ${id}...`);
   const mine = engine = { id, ready: false, proc: spawn(SERVER, args, { stdio: 'ignore', windowsHide: true, env: { ...process.env, LLAMA_API_KEY: engineKey } }) };
   let failed = '';
@@ -189,7 +190,7 @@ function serve(req, res) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       request = clean(body);
       // apps from before there was a choice send no model and mean Cherub
-      model = body.model ?? 'cherub-0.5';
+      model = body.model ?? (available().includes('cherub-0.6') ? 'cherub-0.6' : 'cherub-0.5');
     } catch {}
     if (!request) return send(res, 400, { error: 'That request could not be read.' });
     if (!models.includes(model)) return send(res, 404, { error: 'That model is not offered in the cloud.' });
@@ -226,7 +227,8 @@ if (require.main === module) {
       say(`Cloud host started. ${codes().length} access code(s). Close this window to stop.`);
       say('Models offered: ' + (available().join(', ') || 'none found'));
       // Cherub is loaded ahead, as the one most asked for
-      if (available().includes('cherub-0.5')) { line.push(() => use('cherub-0.5').catch(e => say(e.message))); next(); }
+      const first = ['cherub-0.6', 'cherub-0.5'].find(id => available().includes(id));
+      if (first) { line.push(() => use(first).catch(e => say(e.message))); next(); }
       const target = readJson(path.join(HOME, 'config.json'), {}).tunnel;
       if (target) openTunnel(target); else say('No tunnel set: only this PC can connect.');
     });

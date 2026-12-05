@@ -241,6 +241,7 @@ aside #user{border-radius:999px;padding:6px 14px 6px 6px;gap:10px;background:var
 aside #user:hover{border-color:var(--strong);background:var(--hi)}
 aside #user .avatar{width:30px;height:30px;font-size:.8rem}
 aside #menu{bottom:66px}
+.models .opt.line .switch{flex:0 0 44px;width:44px;height:24px;display:block;margin-left:auto;padding:0}
 </style></head><body>
 <aside>
   <div class="logo"><img src="__LOGO__" alt="">AngelHosting AI</div>
@@ -399,7 +400,7 @@ function setWhere(where){
  if(run)run.stop();
  // each side remembers its own model; the first visit to the cloud starts on Cherub
  S.pick=S.pick||{};S.pick[S.where||"local"]=[S.model,version(S.model)];
- const [name,v]=S.pick[where]||(where==="cloud"?["Cherub","0.5"]:[S.localModel||"Seraph",version(S.localModel||"Seraph")]);
+ const [name,v]=S.pick[where]||(where==="cloud"?["Cherub",cloudModels.includes("cherub-0.6")?"0.6":"0.5"]:[S.localModel||"Seraph",version(S.localModel||"Seraph")]);
  S.model=name;(S.versions=S.versions||{})[name]=v;
  S.where=where;ready=null;cloudState="";failed="";$("cloudpanel")?.remove();save();render();
  ping().then(()=>modelPicker());
@@ -422,7 +423,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.5.1";
+const VERSION="1.6.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{

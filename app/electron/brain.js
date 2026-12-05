@@ -33,8 +33,45 @@
     else if (/UnsupportedClassVersionError/i.test(text)) found.push('This is a Java version mismatch: Java release = class file version minus 44 (61 is Java 17, 65 is Java 21, 69 is Java 25). Select the newer Java in the startup settings.');
     if (/failed to verify username/i.test(text)) found.push("\"Failed to verify username\" means the server could not confirm the player's Minecraft account with Mojang's session servers. Fix: 1. The player fully closes the game and launcher, signs in again and rejoins. 2. Check whether Mojang or Microsoft services are down. 3. Make sure the server can reach sessionserver.mojang.com (firewall, DNS). 4. If prevent-proxy-connections=true in server.properties, set it to false. Do not set online-mode=false: that lets anyone join under any name.");
     if (/velocity/i.test(text) && /forward|connect with velocity/i.test(text)) found.push('Velocity modern forwarding with Paper: 1. In velocity.toml set player-info-forwarding-mode = "modern". 2. On each Paper server, in config/paper-global.yml under proxies.velocity set enabled: true, secret: to the contents of the proxy\'s forwarding.secret file, and online-mode: to the same value as online-mode in velocity.toml. 3. In each Paper server\'s server.properties set online-mode=false, because the proxy checks accounts instead; the firewall must then let only the proxy reach those servers. 4. In spigot.yml keep settings.bungeecord: false. 5. Restart, and join through the proxy address.');
+    if (/enable it in your BungeeCord config/i.test(text)) found.push("BungeeCord IP forwarding is off on one side. Name BungeeCord and forwarding in the answer. Fix: set ip_forward: true in the proxy's config.yml, set settings.bungeecord: true in spigot.yml on each server, set online-mode=false there with a firewall that only lets the proxy in, then restart both.");
+    const needs = text.match(/Unknown\/missing dependenc\w*[^\[\n]*\[([\w .,'-]{1,120})\]/i);
+    if (needs) found.push('A plugin cannot load because these plugins it depends on are not installed: ' + needs[1] + '. Name every one of them in the answer.');
+    if (/Used disallowed intents/i.test(text)) found.push("The bot asks for gateway intents that are not switched on. Fix: in the Discord Developer Portal, open the application, then Bot, and enable the Privileged Gateway Intents the code uses.");
     return found;
   };
+
+  // a question about what is wrong, as opposed to an order to change something
+  const DIAGNOSE = /\bwhy\b|\bwhat(['’]s| is| went)? wrong\b|\b(figure|work) out\b|\b(check|diagnose)\b|\bhealth\b|\b(won['’]?t|will not|refuses to|can(not|['’]t)) \w+|\b(crash\w*|dies|goes offline|shuts? down|not loading|lagging)\b|\b(have|take) a look\b|\blook into\b|\b(nobody|no one) can\b|\bcannot be \w+|\bcan['’]t be \w+/i;
+  const ORDER = /(^|[.!?,]\s+|\b(please|can you|could you|would you|i want you to|and|then)\s+)(restart|reboot|start|stop|set(?! up\b)|change|turn|enable|disable|raise|lower|switch|add|remove|install|delete|update|fix|back ?up|make|send|run|kick|ban|op)\b/i;
+  // trouble whose cause is normally written in the log
+  const TROUBLE = /\b(won['’]?t|will not|refuses|crash\w*|dies|shuts? down|stops?|goes offline|join|not loading|not load|boot|start\w*|proxy|plugin|lag\w*)\b/i;
+  // switching a setting that lives in server.properties
+  const SETTING = /\b(set|turn|enable|disable|change|raise|lower|switch|make|want)\b[\s\S]*\b(pvp|max[- ]players|player limit|view[- ]distance|simulation[- ]distance|difficulty|white[- ]?list|game ?mode|command[- ]blocks?|online[- ]mode|spawn[- ]protection|motd|allow[- ]flight)\b/i;
+  const NOTE_SETTING = '\nThis setting is a line in /server.properties. Change that line with edit_file, copying the existing line exactly. Do not use a console command or restart anything.';
+
+  // replies the user asked to be in an exact shape are counted, and sent back once if they miss
+  const COUNT = { one: 1, a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const amount = w => COUNT[String(w).toLowerCase()] || Number(w) || 0;
+  const NUM = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)';
+  function misshaped(question, text) {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean), wrong = [];
+    const bullets = question.match(new RegExp('\\bexactly ' + NUM + ' (short )?bullet', 'i'));
+    if (bullets && lines.filter(l => /^([-*•]|\d+[.)])\s/.test(l)).length !== amount(bullets[1])) wrong.push('exactly ' + amount(bullets[1]) + ' bullet points, each starting with "- ", and nothing else');
+    const without = question.match(/\b(?:without(?: using)?|do not use|don['’]t use|never use) the word ["“']([\w-]{2,30})["”']/i);
+    if (without && new RegExp('\\b' + without[1] + '(s|es)?\\b', 'i').test(text)) wrong.push('the word "' + without[1] + '" must not appear anywhere');
+    const count = question.match(new RegExp('\\bexactly ' + NUM + ' lines\\b', 'i')) || question.match(new RegExp('\\b' + NUM + '[- ]line (poem|rhyme|verse|haiku)', 'i'));
+    if (count && lines.length !== amount(count[1])) wrong.push('exactly ' + amount(count[1]) + ' lines, with no title or comment');
+    if (/\bexactly one sentence\b/i.test(question) && (lines.length !== 1 || (text.match(/[.!?](\s|$)/g) || []).length > 1)) wrong.push('exactly one sentence');
+    return wrong.join('; ');
+  }
+  async function reshape(question, text, turns, ask, io) {
+    const wrong = misshaped(question, text);
+    if (!wrong) return text;
+    turns.push({ role: 'assistant', content: text }, { role: 'user', content: '(That does not follow my instruction. Rewrite it: ' + wrong + '. Reply with the rewritten answer only.)' });
+    io.status('Checking the answer', '');
+    const next = answerOnly(stray((await ask()).text));
+    return next && !misshaped(question, next) ? next : text;
+  }
 
   // passwords and tokens are hidden before any file text reaches the model
   const redact = text => String(text)
@@ -262,11 +299,13 @@
 
     if (checked.length) extra += '\n\nChecked facts about this exact problem. Base your answer on them and do not contradict them:\n- ' + checked.join('\n- ');
 
+    const learned = [];
     const ask = (tools, more = '') => {
       io.status(think ? 'Thinking' : image ? 'Looking at the picture' : out.sources.length ? 'Writing an answer from the results' : 'Thinking');
       let system = ({ halo: HALO, cherub: CHERUB, seraph: SERAPH })[name] + extra + (out.sources.length ? evidence(out.sources) : '') + more;
       if (think) system += '\n' + think.prompt;
-      if (agent && tools) system += AGENT;
+      if (agent && tools) system += AGENT + (setting ? NOTE_SETTING : '');
+      if (learned.length) system += '\n\nChecked facts about what you just read. Base your answer on them and do not contradict them:\n- ' + learned.join('\n- ');
       if (plan.length) system += '\nYour to-do list for this request:\n' + plan.map((x, i) => `${i + 1}. ${x}`).join('\n');
       return io.chat([{ role: 'system', content: system }, ...turns], {
         tools, max_tokens: think ? think.tokens : name === 'seraph' ? Math.min(length, 300) : length,
@@ -283,9 +322,11 @@
     // account actions are never offered on a turn that contains web text
     // a problem to troubleshoot should get advice, not just the server list
     const account = /\b(show|list|see|status|online|offline|running|which servers?)\b/i.test(question) ? ACCOUNT : ACCOUNT.filter(t => t.function.name !== 'show_servers');
-    const toolsNow = () => name === 'seraph' || image || checked.length ? null : out.sources.length ? ASKING : [...ASKING, ...account.filter(t => !NO_CHANGES.test(question) || t.function.name !== 'power_server'), ...(agent ? [...READS, ...(NO_CHANGES.test(question) ? [] : ACTIONS)] : []), ...(body.web ? [SEARCH] : [])];
+    const toolsNow = () => name === 'seraph' || image || checked.length ? null : out.sources.length ? ASKING : [...ASKING, ...account.filter(t => !(NO_CHANGES.test(question) || diagnosing || setting) || t.function.name !== 'power_server'), ...(agent ? [...READS, ...(NO_CHANGES.test(question) ? [] : ACTIONS)] : []), ...(body.web ? [SEARCH] : [])];
     // for work on the account, a short to-do list is written and shown first
-    const lookOnly = NO_CHANGES.test(question), changes = lookOnly ? [] : ACTIONS;
+    const diagnosing = agent && DIAGNOSE.test(question) && !ORDER.test(question);
+    const setting = agent && !diagnosing && SETTING.test(question) && !/\?\s*$/.test(question.replace(/^(can|could|would) you[^?]*\?/i, ''));
+    const lookOnly = NO_CHANGES.test(question) || diagnosing, changes = lookOnly ? [] : ACTIONS.filter(t => !setting || t.function.name !== 'send_command');
     if (agent && !checked.length && TASK.test(question)) {
       io.status('Writing a to-do list', '');
       const draft = await io.chat([{ role: 'system', content: 'Write a to-do list of 2 to 4 short steps for handling the request about the user\'s servers. One step per line, at most 8 words each. Only the list.' },
@@ -299,6 +340,8 @@
       await search(String(reply.calls[0].args.query || queryFrom(question)).slice(0, 200), io, out);
       reply = await ask(null);
     }
+    const typed = setting && reply.calls.find(c => c.name === 'send_command' && c.args?.server);
+    if (typed) reply = { text: '', calls: [{ name: 'read_file', args: { server: typed.args.server, path: '/server.properties', find: '' } }] };
     // agent steps: look things up, feed the result back, until it answers or asks to act
     let looked = 0;
     const done = new Set();
@@ -320,12 +363,36 @@
       try { result = await io.tool(step.name, a); } catch (e) { result = 'That failed: ' + e.message; }
       out.steps.push(label);
       const id = 'call_' + ++looked;
-      turns.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: step.name, arguments: JSON.stringify(a) } }] },
-        { role: 'tool', tool_call_id: id, content: excerpt(redact(result), 6000) });
+      const record = (callId, toolName, args, value) => {
+        turns.push({ role: 'assistant', content: '', tool_calls: [{ id: callId, type: 'function', function: { name: toolName, arguments: JSON.stringify(args) } }] },
+          { role: 'tool', tool_call_id: callId, content: excerpt(redact(value), 6000) });
+        for (const fact of fixes(String(value))) if (!learned.includes(fact) && !checked.includes(fact)) learned.push(fact);
+      };
+      record(id, step.name, a, result);
+      const wanted = setting ? '/server.properties' : diagnosing && TROUBLE.test(question) ? '/logs/latest.log' : '';
+      if (wanted && looked === 1 && a.server) {
+        const args = { server: a.server, path: wanted, find: '' };
+        if (!(step.name === 'read_file' && String(a.path) === wanted)) {
+          io.status('Reading ' + wanted, '');
+          try {
+            const value = await io.tool('read_file', args);
+            record('call_' + ++looked, 'read_file', args, value);
+            out.steps.push('Reading ' + wanted);
+            done.add(('read_file' + JSON.stringify([a.server, wanted, ''])).toLowerCase());
+          } catch { /* no such file here: the model carries on looking */ }
+        }
+      }
       // account data has been read, so nothing more goes to a search engine on this turn
-      reply = await ask(looked < 12 ? [...ASKING, ...account.filter(t => !lookOnly || t.function.name !== 'power_server'), ...READS, ...changes] : null);
+      reply = await ask(looked < 12 ? [...ASKING, ...account.filter(t => !(lookOnly || setting) || t.function.name !== 'power_server'), ...READS, ...changes] : null);
     }
-    const usable = [...ASKING, ...ACCOUNT.filter(t => !lookOnly || t.function.name !== 'power_server'), ...(agent ? changes : [])];
+    if (setting && looked && !reply.calls.some(c => c.name === 'edit_file')) {
+      turns.push({ role: 'assistant', content: stray(reply.text) || 'I will change it.' },
+        { role: 'user', content: '(Nothing has been asked for yet. Call edit_file on /server.properties now, copying the existing line; I confirm it on screen. If it already has that value, just say so.)' });
+      const next = await ask([...READS, ...changes]);
+      if (next.calls.some(c => c.name === 'edit_file')) reply = next;
+      else turns.splice(-2);
+    }
+    const usable = [...ASKING, ...ACCOUNT.filter(t => !(lookOnly || setting) || t.function.name !== 'power_server'), ...(agent ? changes : [])];
     const call = reply.calls.find(c => usable.some(t => t.function.name === c.name));
     if (call && !(out.sources.length && ACCOUNT.some(t => t.function.name === call.name))) {
       io.status('Preparing a widget');
@@ -343,6 +410,7 @@
       const next = stray((await ask(null)).text);
       if (better(text, next)) text = thought + answerOnly(next);
     }
+    if (text && !out.tool && name !== 'seraph' && !text.includes('</think>')) text = await reshape(question, text, turns, () => ask(null), io);
     if (!text && !out.tool) {
       turns.push({ role: 'user', content: '(Answer in plain words now, without calling tools.)' });
       text = stray((await ask(null)).text) || 'I could not finish that. Try asking about one server at a time.';
@@ -358,5 +426,5 @@
     return out;
   }
 
-  globalThis.brain = { run, level, CHECK, unfinished, answerOnly, better, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
+  globalThis.brain = { run, reshape, misshaped, level, CHECK, unfinished, answerOnly, better, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
 })();

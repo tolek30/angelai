@@ -146,7 +146,7 @@ document.addEventListener('keydown', e => {
 }, true);
 
 // ---- model and version picker, next to the send button ----
-const THINKING = [['fast', 'Fast', 'Answers straight away'], ['think', 'Think', 'Reasons before answering'], ['deep', 'Deep', 'Longer reasoning and replies'], ['xhigh', 'XHigh', 'Reasons harder and checks as it goes'], ['max', 'Max', 'Also reviews its answer and fixes it'], ['ultra', 'Ultracode', 'Chat and Code: several AIs work on it']];
+const THINKING = [['fast', 'Fast', 'Answers straight away'], ['think', 'Think', 'Reasons before answering'], ['deep', 'Deep', 'Longer reasoning and replies'], ['xhigh', 'XHigh', 'Reasons harder and checks as it goes'], ['max', 'Max', 'Also reviews its answer and fixes it']];
 const versionsOf = name => { const found = (st.models || []).filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => id.slice(name.length + 1)).sort(); return found.length ? found : ['0.5']; };
 const thinkingName = () => THINKING.find(t => t[0] === S.think)?.[1] || 'Fast';
 function choose(name, v) {
@@ -192,7 +192,8 @@ function modelPicker() {
   const box = $('models'); if (!box) return;
   const b = el('button', 'modelbtn'); b.type = 'button'; b.setAttribute('aria-label', 'Model');
   b.append(el('b', '', title()));
-  if (S.model !== 'Seraph') b.append(el('span', 'effort', thinkingName()));
+  const label = () => thinkingName() + (S.ultra && S.mode !== 'host' ? ' · Ultracode' : '');
+  if (S.model !== 'Seraph') b.append(el('span', 'effort', label()));
   popup(b, menu => {
     menu.classList.add('compact', 'models');
     // Cherub is only listed where the device offers it (not on phones)
@@ -206,7 +207,22 @@ function modelPicker() {
     menu.append(el('hr'));
     const thinking = menuRow('Thinking', { more: true, off: S.model === 'Seraph', right: S.model !== 'Seraph' ? thinkingName() : 'Not on Seraph' });
     submenu(thinking, sub => THINKING.forEach(([v, t, hint]) => sub.append(option(t, hint, S.think === v, () => { S.think = v; save(); modelPicker(); }))));
-    menu.append(thinking, el('hr'));
+    // only Chat and Code can hand parts of a job to a team
+    const why = S.model === 'Seraph' ? 'Not on Seraph' : S.mode === 'host' ? 'Chat and Code' : '';
+    const ultra = menuRow('Ultracode', { right: why, off: !!why });
+    ultra.setAttribute('role', 'switch'); ultra.setAttribute('aria-checked', !why && !!S.ultra); ultra.title = 'Splits a job between several AIs. Slower, and uses more tokens.';
+    if (!why) {
+      const knob = el('span', 'switch' + (S.ultra ? ' on' : ''));
+      ultra.append(knob);
+      ultra.onclick = e => {
+        e.stopPropagation();
+        S.ultra = !S.ultra; save();
+        knob.classList.toggle('on', S.ultra); ultra.setAttribute('aria-checked', S.ultra);
+        const effort = b.querySelector('.effort'); if (effort) effort.textContent = label();
+      };
+    }
+    ultra.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; };
+    menu.append(thinking, ultra, el('hr'));
     const more = menuRow('More models', { more: true });
     submenu(more, sub => (hasCherub ? ['Forge'] : ['Cherub', 'Forge']).forEach(name => sub.append(menuRow(name, { right: name === 'Cherub' ? 'PC only' : 'Coming soon', off: true }))));
     menu.append(more);
@@ -234,6 +250,8 @@ const svg = name => `<svg viewBox="0 0 24 24"><path d="${ICON[name]}"/></svg>`;
 
 function composer() {
   S.web = S.web !== false; S.perm = S.perm || 'ask'; S.think = S.think || 'fast';
+  // it used to be one of the thinking levels
+  if (S.think === 'ultra') { S.think = 'max'; S.ultra = true; save(); }
   closeMenu();
   $('attach').innerHTML = svg('plus');
   const web = el('button', 'pill' + (S.web ? ' on' : ''));

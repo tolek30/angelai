@@ -110,7 +110,7 @@
     if (body.instructions) system += "\nThe user's preferences for replies:\n" + String(body.instructions).slice(0, 2000);
     const think = B.level(name, body.think);
     if (think) system += '\n' + think.prompt;
-    if (body.think === 'ultra' && !body.worker && !small && !image) system += await team({ ...body, model: name }, io, question, out);
+    if ((body.ultra || body.think === 'ultra') && !body.worker && !small && !image) system += await team({ ...body, model: name }, io, question, out);
 
     const usable = [...(body.web ? [SEARCH] : []), SKILL, ...(code && body.folders?.length ? [...FILES, ...(body.perm === 'read' ? [] : CHANGES)] : [])];
     const tools = small || image ? null : usable;
@@ -186,6 +186,7 @@
       turns.push({ role: 'user', content: '(Stop reasoning and give the answer now.)' });
       text = B.answerOnly(B.stray((await ask(null)).text));
     }
+    if (text && !code && !steps && name !== 'seraph' && !text.includes('</think>')) text = await B.reshape(question, text, turns, () => ask(null), io);
     if (!text) {
       turns.push({ role: 'user', content: '(Answer in plain words now, without calling tools: what did you do, and what is left?)' });
       text = B.stray((await ask(null)).text).trim() || (steps ? 'I stopped here. Tell me to continue if something is missing.' : 'I have no answer for that.');

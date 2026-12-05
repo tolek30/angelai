@@ -101,6 +101,8 @@ async function start(model) {
   const files = MANIFEST[model].files.map(f => path.join(dir(), f.name));
   const args = ['-m', files[0], '--host', '127.0.0.1', '--port', String(port), ...(MANIFEST[model].args || (model.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99'])), '--jinja', '--no-webui'];
   if (files[1]) args.push('--mmproj', files[1], '--image-max-tokens', '1024');
+  // a small helper guesses the next words and the model only has to check them: same answers, sooner. It needs the single-conversation setting: with several slots it is over ten times slower
+  if (MANIFEST[model].draft) args.push('--parallel', '1', '--spec-type', 'draft-mtp', '-md', path.join(dir(), MANIFEST[model].draft), '--spec-draft-n-max', '3');
   server = spawn(llama(), args, { windowsHide: true, stdio: 'ignore', env: { ...process.env, LLAMA_API_KEY: key } });
   running = model;
   const failed = () => { server = null; running = null; error = 'The model engine stopped. Close other GPU apps and try again.'; };
