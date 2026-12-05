@@ -49,7 +49,7 @@ function showModes() {
   bar.replaceChildren(...Object.entries(MODE).filter(([k]) => k !== 'code' || canCode).map(([k, m]) => {
     const b = el('button', S.mode === k ? 'on' : ''); b.type = 'button'; b.title = m.tip; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', S.mode === k); b.setAttribute('aria-label', m.name);
     if (k === 'host') { const img = el('img'); img.src = document.querySelector('.logo img').src; img.alt = ''; b.append(img); } else b.innerHTML = icon(m.icon);
-    if (S.mode === k) b.append(el('span', '', m.name));
+    b.append(el('span', '', k === 'host' ? 'Hosting' : m.name));
     b.onclick = e => { e.stopPropagation(); setMode(k); };
     return b;
   }));
