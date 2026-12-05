@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "notes": "Local and Cloud switch.",
-  "windows": "",
-  "android": ""
+  "version": "1.3.0",
+  "notes": "Seraph, Halo and Cherub in cloud mode.",
+  "windows": "https://angelhosting.xyz/ai-models/AngelHostingAI-Setup-1.3.0.exe",
+  "android": "https://angelhosting.xyz/ai-models/AngelHostingAI-1.3.0.apk"
 }
