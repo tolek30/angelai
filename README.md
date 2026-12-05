@@ -1,2 +1,36 @@
 # angelai
 AngelHosting AI
+
+A chat app for Windows and Android that helps with game servers and AngelHosting accounts.
+
+- **Local:** the model runs on your own device (llama.cpp).
+- **Cloud:** Cherub runs on an AngelHosting host. You need an access code. Messages, attached files and any server details the app reads are sent to the host and are not saved there.
+
+## Layout
+
+| Folder | What is in it |
+|---|---|
+| `app/` | Interface, shared logic and the Windows (Electron) app |
+| `android/` | The Android app |
+| `cloud/` | The cloud mode host |
+
+The build scripts expect this repository at `C:\Seraph\src`. llama.cpp, Electron, the model files and the signing key are not included.
+
+## Cloud host
+
+```
+node cloud/host.js add <name>     make an access code (shown once)
+node cloud/host.js list
+node cloud/host.js remove <name>
+node cloud/host.js                start hosting
+```
+
+It listens only on `127.0.0.1:8787`. To reach it from outside, set `{"tunnel": "user@host"}` in
+`%APPDATA%\AngelHostingAI\cloud\config.json` and proxy a path on that web server to `127.0.0.1:8787`.
+
+## Releasing an update
+
+Raise the version in `app/electron/package.json`, `android/AndroidManifest.xml` and `VERSION` in
+`app/index.html`, publish the builds, then change `version.json`. The app reads `version.json` each
+time it starts and shows a banner when it names a newer version. Download links must be on
+`https://angelhosting.xyz/` or `https://github.com/tolek30/angelai/`.
