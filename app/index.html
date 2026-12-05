@@ -400,7 +400,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.4.0";
+const VERSION="1.4.1";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
