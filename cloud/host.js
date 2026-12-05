@@ -4,7 +4,7 @@
 //   node host.js list         show who has a code
 //   node host.js remove <name>
 // Only this PC's own address listens. The outside world arrives through an SSH tunnel to the
-// web server, set in %APPDATA%\AngelHostingAI\cloud\config.json: {"tunnel": "user@host"}.
+// web server, set in cloud-data\config.json beside the source folder: {"tunnel": "user@host"}.
 // Messages and replies are never written to disk or to the console.
 const http = require('http');
 const fs = require('fs');
@@ -13,7 +13,8 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const DATA = path.join(process.env.APPDATA, 'AngelHostingAI');
-const HOME = path.join(DATA, 'cloud');
+// kept outside AppData: packaged Windows apps get a private copy of it, so two windows could see different codes
+const HOME = path.resolve(__dirname, '..', '..', 'cloud-data');
 const CODES = path.join(HOME, 'codes.json');
 const MODELS = path.join(DATA, 'models');
 const SERVER = path.join(process.env.LOCALAPPDATA, 'Programs', 'angelhosting-ai', 'resources', 'llama', 'llama-server.exe');
@@ -153,6 +154,7 @@ function serve(req, res) {
   const from = String(req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.socket.remoteAddress);
   const name = owner(req);
   if (!name) {
+    if (req.headers.authorization) say(`Refused an unknown access code. ${codes().length} code(s) in ${CODES}`);
     const tooMany = over('bad ' + from, 10) | over('bad all', 120);
     return send(res, tooMany ? 429 : 401, { error: tooMany ? 'Too many attempts. Wait a minute.' : 'That access code was not accepted.' });
   }

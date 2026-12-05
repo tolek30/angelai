@@ -26,7 +26,8 @@ node cloud/host.js                start hosting
 ```
 
 It listens only on `127.0.0.1:8787`. To reach it from outside, set `{"tunnel": "user@host"}` in
-`%APPDATA%\AngelHostingAI\cloud\config.json` and proxy a path on that web server to `127.0.0.1:8787`.
+`cloud-data\config.json` (the folder two levels above `host.js`, where the access codes are kept too)
+and proxy a path on that web server to `127.0.0.1:8787`.
 
 ## Releasing an update
 
