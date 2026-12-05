@@ -1,0 +1,9 @@
+node_modules/
+app/electron/llama/
+*.gguf
+*.exe
+*.apk
+*.jks
+*.pass
+*.log
+.env

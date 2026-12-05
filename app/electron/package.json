@@ -1,0 +1,20 @@
+{
+  "name": "angelhosting-ai",
+  "productName": "AngelHostingAI",
+  "version": "1.2.0",
+  "description": "AngelHosting AI desktop app",
+  "author": "AngelHosting",
+  "main": "main.js",
+  "build": {
+    "appId": "xyz.angelhosting.ai",
+    "electronVersion": "45.6.1",
+    "electronDist": "../electron-dist",
+    "npmRebuild": false,
+    "afterPack": "./afterpack.js",
+    "directories": { "output": "../dist" },
+    "files": ["**/*", "!llama/**", "!afterpack.js"],
+    "extraResources": [{ "from": "llama", "to": "llama" }],
+    "win": { "target": "nsis", "icon": "../icon.ico", "signAndEditExecutable": false },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "AngelHostingAI-Setup.exe", "shortcutName": "AngelHosting AI" }
+  }
+}
