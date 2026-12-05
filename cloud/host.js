@@ -1,4 +1,4 @@
-// Cloud mode host: lets people with an access code use Cherub on this PC.
+// Cloud mode host: lets people with an access code use the models on this PC.
 //   node host.js              start hosting
 //   node host.js add <name>   make an access code (shown once)
 //   node host.js list         show who has a code
@@ -90,21 +90,35 @@ function clean(body) {
   return out;
 }
 
-// ---- the engine ----
+// ---- the engine: one model in memory at a time, swapped when another is asked for ----
+const MANIFEST = readJson(path.join(__dirname, '..', 'app', 'electron', 'manifest.json'), {});
+const filesOf = id => (MANIFEST[id]?.files || []).map(f => path.join(MODELS, f.name));
+const available = () => Object.keys(MANIFEST).filter(id => filesOf(id).every(f => fs.existsSync(f)));
 const engineKey = crypto.randomBytes(24).toString('hex');
-let engine = null, engineReady = false, closing = false;
-function startEngine() {
-  engineReady = false;
-  engine = spawn(SERVER, ['-m', path.join(MODELS, 'cherub-q4.gguf'), '--mmproj', path.join(MODELS, 'cherub-mmproj-f16.gguf'),
-    '--host', '127.0.0.1', '--port', String(ENGINE), '-c', '16384', '--parallel', '1', '--jinja', '--no-webui'],
-    { stdio: 'ignore', windowsHide: true, env: { ...process.env, LLAMA_API_KEY: engineKey } });
-  const mine = engine;
-  mine.on('exit', code => { engineReady = false; if (!closing) { say(`The model stopped (${code}). Starting it again in 15 s.`); setTimeout(startEngine, 15000); } });
-  mine.on('error', e => say('Could not start the model: ' + e.message));
-  const watch = setInterval(async () => {
-    if (mine !== engine || mine.exitCode !== null) return clearInterval(watch);
-    try { if ((await fetch(`http://127.0.0.1:${ENGINE}/health`)).ok) { engineReady = true; clearInterval(watch); say('Cherub is loaded.'); } } catch {}
-  }, 1000);
+let engine = null, closing = false;   // engine: { id, proc, ready }
+async function stopEngine() {
+  const old = engine;
+  engine = null;
+  if (old && old.proc.exitCode === null) { const gone = new Promise(f => old.proc.once('exit', f)); old.proc.kill(); await gone; }
+}
+// only ever called from the line below, so two loads cannot overlap
+async function use(id) {
+  if (engine?.id === id && engine.ready && engine.proc.exitCode === null) return;
+  await stopEngine();
+  const [model, projector] = filesOf(id), from = Date.now();
+  const args = ['-m', model, '--host', '127.0.0.1', '--port', String(ENGINE), ...(id.startsWith('cherub') ? ['-c', '16384'] : ['-c', '8192', '-ngl', '99']),
+    '--parallel', '1', '--jinja', '--no-webui', ...(projector ? ['--mmproj', projector, '--image-max-tokens', '1024'] : [])];
+  say(`Loading ${id}...`);
+  const mine = engine = { id, ready: false, proc: spawn(SERVER, args, { stdio: 'ignore', windowsHide: true, env: { ...process.env, LLAMA_API_KEY: engineKey } }) };
+  let failed = '';
+  mine.proc.on('error', e => { failed = e.message; });
+  mine.proc.on('exit', code => { failed ||= 'exit ' + code; mine.ready = false; if (engine === mine && !closing) say(`${id} stopped (${code}). It loads again on the next request.`); });
+  while (!failed && Date.now() - from < 180000) {
+    try { if ((await fetch(`http://127.0.0.1:${ENGINE}/health`)).ok) { mine.ready = true; say(`${id} is loaded (${Math.round((Date.now() - from) / 1000)} s).`); return; } } catch {}
+    await new Promise(f => setTimeout(f, 500));
+  }
+  await stopEngine();
+  throw new Error(`${id} did not load: ${failed || 'took too long'}`);
 }
 
 // ---- one answer at a time, a short line behind it ----
@@ -119,7 +133,7 @@ function next() {
 const send = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 const fail = (res, message) => res.end(`data: ${JSON.stringify({ error: message })}\n\n`);
 
-function answer(res, request, name) {
+function answer(res, request, name, model) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
   res.write(': waiting\n\n');
   // keeps the connection open while waiting in line
@@ -130,15 +144,18 @@ function answer(res, request, name) {
     if (abort.signal.aborted) return;
     const from = Date.now();
     try {
+      await use(model);
+      if (abort.signal.aborted) return;
       const r = await fetch(`http://127.0.0.1:${ENGINE}/v1/chat/completions`, { method: 'POST', body: JSON.stringify(request),
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + engineKey }, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(TIME_LIMIT)]) });
       clearInterval(alive);
       if (!r.ok) return fail(res, r.status === 400 ? 'This conversation is too long. Start a new chat.' : 'The model could not answer.');
       for await (const chunk of r.body) res.write(chunk);
       res.end();
-      say(`${name}: answered in ${Math.round((Date.now() - from) / 1000)} s`);
-    } catch {
+      say(`${name}: ${model} answered in ${Math.round((Date.now() - from) / 1000)} s`);
+    } catch (e) {
       clearInterval(alive);
+      if (!abort.signal.aborted) say(`${name}: ${model} failed: ${e.message}`);
       if (!abort.signal.aborted) fail(res, 'The cloud model could not answer.');
     }
   };
@@ -158,19 +175,25 @@ function serve(req, res) {
     const tooMany = over('bad ' + from, 10) | over('bad all', 120);
     return send(res, tooMany ? 429 : 401, { error: tooMany ? 'Too many attempts. Wait a minute.' : 'That access code was not accepted.' });
   }
-  if (req.method === 'GET' && req.url === '/health') return send(res, engineReady ? 200 : 503, { ready: engineReady, model: 'cherub-0.5', waiting: line.length + (busy ? 1 : 0) });
+  const models = available();
+  if (req.method === 'GET' && req.url === '/health') return send(res, models.length ? 200 : 503, { ready: models.length > 0, models, loaded: engine?.ready ? engine.id : null, waiting: line.length + (busy ? 1 : 0) });
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return send(res, 404, { error: 'Not found.' });
-  if (!engineReady) return send(res, 503, { error: 'The cloud model is still loading.' });
   if (over('code ' + name, PER_MINUTE)) return send(res, 429, { error: 'Too many requests. Wait a minute.' });
   if (line.length >= MAX_QUEUE) return send(res, 429, { error: 'The cloud is busy. Try again in a moment.' });
   const chunks = [];
   let size = 0;
   req.on('data', c => { size += c.length; if (size > MAX_BODY) req.destroy(); else chunks.push(c); });
   req.on('end', () => {
-    let request = null;
-    try { request = clean(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch {}
+    let request = null, model = '';
+    try {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      request = clean(body);
+      // apps from before there was a choice send no model and mean Cherub
+      model = body.model ?? 'cherub-0.5';
+    } catch {}
     if (!request) return send(res, 400, { error: 'That request could not be read.' });
-    answer(res, request, name);
+    if (!models.includes(model)) return send(res, 404, { error: 'That model is not offered in the cloud.' });
+    answer(res, request, name, model);
   });
 }
 
@@ -201,11 +224,13 @@ if (require.main === module) {
     server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? 'Cloud hosting is already running.' : e.message); process.exit(1); });
     server.listen(PORT, '127.0.0.1', () => {
       say(`Cloud host started. ${codes().length} access code(s). Close this window to stop.`);
-      startEngine();
+      say('Models offered: ' + (available().join(', ') || 'none found'));
+      // Cherub is loaded ahead, as the one most asked for
+      if (available().includes('cherub-0.5')) { line.push(() => use('cherub-0.5').catch(e => say(e.message))); next(); }
       const target = readJson(path.join(HOME, 'config.json'), {}).tunnel;
       if (target) openTunnel(target); else say('No tunnel set: only this PC can connect.');
     });
-    const stop = () => { closing = true; engine?.kill(); tunnel?.kill(); process.exit(0); };
+    const stop = () => { closing = true; engine?.proc.kill(); tunnel?.kill(); process.exit(0); };
     process.on('SIGINT', stop); process.on('SIGTERM', stop); process.on('SIGHUP', stop);
   }
 }

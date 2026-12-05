@@ -197,8 +197,9 @@ function modelPicker() {
     menu.classList.add('compact', 'models');
     // Cherub is only listed where the device offers it (not on phones)
     const hasCherub = cloud() || (st.models || []).some(id => id.startsWith('cherub-'));
-    // the cloud host serves Cherub only
-    const list = cloud() ? [['Cherub', '0.5']] : [...(hasCherub ? ['Cherub'] : []), 'Halo', 'Seraph'].flatMap(name => versionsOf(name).reverse().map(v => [name, v]));
+    // in cloud mode the list is what the host offers
+    const offered = name => cloudModels.filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => [name, id.slice(name.length + 1)]).sort().reverse();
+    const list = cloud() ? ['Cherub', 'Halo', 'Seraph'].flatMap(offered) : [...(hasCherub ? ['Cherub'] : []), 'Halo', 'Seraph'].flatMap(name => versionsOf(name).reverse().map(v => [name, v]));
     list.forEach(([name, v], i) => menu.append(menuRow(name + ' ' + v, { key: String(i + 1), badge: cloud() ? 'Cloud' : missing(name.toLowerCase() + '-' + v), on: S.model === name && version(name) === v, pick: () => choose(name, v) })));
     // moving back onto a model row closes the side menu
     menu.querySelectorAll('.opt').forEach(o => o.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; });

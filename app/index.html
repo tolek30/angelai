@@ -339,11 +339,13 @@ const sleep=ms=>new Promise(f=>setTimeout(f,ms));
 const version=name=>(S.versions=S.versions||{})[name]||"0.5";
 const mid=(name=S.model,v=version(name))=>name.toLowerCase()+"-"+v;
 const title=()=>S.model+" "+version(S.model);
-const isLoaded=()=>ready===mid();
-// cloud mode: the same app, with Cherub answering from the AngelHosting host
+// in cloud mode a model is ready when the host offers it
+const has=id=>cloud()?cloudState==="ready"&&cloudModels.includes(id):ready===id;
+const isLoaded=()=>has(mid());
+// cloud mode: the same app, with the model answering from the AngelHosting host
 const CLOUD="https://angelhosting.xyz/ai-cloud";
 const cloud=()=>S.where==="cloud";
-let cloudState="",cloudAt=0;
+let cloudState="",cloudAt=0,cloudModels=["cherub-0.5"];
 async function checkCloud(){
  if(!S.cloudCode){cloudState="nocode";return}
  if(cloudState&&Date.now()-cloudAt<15000)return;
@@ -351,6 +353,7 @@ async function checkCloud(){
  try{
   const r=await fetch(CLOUD+"/health",{headers:{Authorization:"Bearer "+S.cloudCode},signal:AbortSignal.timeout(6000)});
   cloudState=r.ok?"ready":r.status===401?"badcode":"offline";
+  if(r.ok){const list=(await r.json()).models;if(Array.isArray(list)&&String(list)!==String(cloudModels)){cloudModels=list.map(String);modelPicker()}}
  }catch(e){cloudState="offline"}
 }
 function paintWhere(){document.querySelectorAll("#where button").forEach(b=>{const on=b.dataset.w===(S.where||"local");b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
@@ -358,7 +361,10 @@ function setWhere(where){
  if(loading)return;
  if(where===(S.where||"local")){if(where==="cloud")cloudPanel();return}
  if(run)run.stop();
- if(where==="cloud"){S.localModel=S.model;S.model="Cherub";(S.versions=S.versions||{}).Cherub="0.5"}else S.model=S.localModel||"Seraph";
+ // each side remembers its own model; the first visit to the cloud starts on Cherub
+ S.pick=S.pick||{};S.pick[S.where||"local"]=[S.model,version(S.model)];
+ const [name,v]=S.pick[where]||(where==="cloud"?["Cherub","0.5"]:[S.localModel||"Seraph",version(S.localModel||"Seraph")]);
+ S.model=name;(S.versions=S.versions||{})[name]=v;
  S.where=where;ready=null;cloudState="";failed="";$("cloudpanel")?.remove();save();render();
  ping().then(()=>modelPicker());
  if(where==="cloud"&&!S.cloudCode)cloudPanel();
@@ -372,7 +378,7 @@ function cloudPanel(){
  const apply=value=>{S.cloudCode=value;cloudState="";ready=null;save();p.remove();ping()};
  p.onsubmit=e=>{e.preventDefault();apply(code.value.trim())};
  forget.onclick=()=>apply("");
- p.append(el("h4","","Cloud mode"),el("p","","Cherub answers from AngelHosting's host, so your device does not need to run a model. Your messages, attached files and any server details the app reads are sent there. They are not saved there."),el("label","","Access code"),code,use);
+ p.append(el("h4","","Cloud mode"),el("p","","The model answers from AngelHosting's host, so your device does not need to run a model. Your messages, attached files and any server details the app reads are sent there. They are not saved there."),el("label","","Access code"),code,use);
  if(S.cloudCode)p.append(forget);
  document.body.append(p);code.focus();
 }
@@ -380,7 +386,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.2.0";
+const VERSION="1.3.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -396,7 +402,7 @@ async function checkUpdate(){
 }
 async function refresh(){
  try{st=await window.seraph.status()}catch(e){return}
- if(cloud()){await checkCloud();if(cloud()){ready=cloudState==="ready"?"cherub-0.5":null;return}}
+ if(cloud()){await checkCloud();if(cloud()){ready=null;return}}
  let ok=false;
  if(st.running)try{ok=(await fetch("http://127.0.0.1:"+st.port+"/health",{signal:AbortSignal.timeout(2000)})).ok}catch(e){}
  ready=ok?st.running:null;
@@ -404,7 +410,7 @@ async function refresh(){
 function showStatus(){
  if(cloud()){
   const s=$("status"),ok=isLoaded();s.className=ok?"":"off";
-  s.replaceChildren(el("i"),el("span","",ok?"Cloud ready":{nocode:"Access code needed",badcode:"Code not accepted",offline:"Cloud offline"}[cloudState]||"Connecting"));
+  s.replaceChildren(el("i"),el("span","",ok?"Cloud ready":cloudState==="ready"?"Not offered in cloud":{nocode:"Access code needed",badcode:"Code not accepted",offline:"Cloud offline"}[cloudState]||"Connecting"));
   const code=el("button",ok||cloudState==="offline"?"eject":"primary",ok||cloudState==="offline"?"Code":"Enter code");code.type="button";code.onclick=e=>{e.stopPropagation();cloudPanel()};s.append(code);
   // a model still held on this device can be put out from here too
   if(st.running){const x=el("button","eject","Eject");x.type="button";x.title="Unload the model on this device";x.onclick=eject;s.append(x)}
@@ -438,10 +444,10 @@ async function load(){
 async function eject(){if(run)run.stop();try{await window.seraph.stop()}catch(e){}failed="";await refresh();showStatus()}
 async function ping(){if(loading||run)return;await refresh();showStatus()}
 // one streamed request to the model on this device
-const chatWith=signal=>async(messages,{tools,onText,...options})=>{
+const chatWith=(signal,id)=>async(messages,{tools,onText,...options})=>{
  const remote=cloud();let r;
  try{r=await fetch((remote?CLOUD:"http://127.0.0.1:"+st.port)+"/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+(remote?S.cloudCode:st.key)},
-  body:JSON.stringify({messages,...options,...(tools?{tools}:{}),stream:true,repeat_penalty:1.05,frequency_penalty:0.2,chat_template_kwargs:{enable_thinking:false}})})}
+  body:JSON.stringify({messages,...(remote?{model:id}:{}),...options,...(tools?{tools}:{}),stream:true,repeat_penalty:1.05,frequency_penalty:0.2,chat_template_kwargs:{enable_thinking:false}})})}
  catch(e){if(!remote||signal.aborted)throw e;cloudState="";throw {error:"Could not reach the cloud. Check your internet connection."}}
  if(!r.ok){
   if(remote){cloudState="";const why=(await r.json().catch(()=>({}))).error;throw {error:typeof why==="string"?why:r.status===413?"That is too large to send.":"The cloud is offline right now."}}
@@ -473,14 +479,14 @@ function liveParts(m){
 }
 function generate(c,m){
  m.version=m.version||version(m.model);
- if(ready!==mid(m.model,m.version)){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right.":"Load "+m.model+" "+m.version+" first (top right).";save();renderLog();return}
+ if(!has(mid(m.model,m.version))){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right.":"Load "+m.model+" "+m.version+" first (top right).";save();renderLog();return}
  const abort=new AbortController(),start=Date.now();
  const done=()=>{delete m.status;delete m.partial;if(run===mine)run=null;save();sendState();renderLog()};
  const mine=run={m,stop(){abort.abort();if(!m.key){m.key=m.partial?"reply":"stopped";if(m.partial)m.reply=m.partial}done()}};
  m.status="Thinking";
  const messages=c.msgs.slice(0,c.msgs.indexOf(m)).map(x=>({role:x.me?"user":"assistant",content:x.me?x.text:x.widget?widgetText(x):x.reply||"",images:x.images,files:x.files})).filter(x=>x.content);
  let queued=false;
- const io={chat:chatWith(abort.signal),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
+ const io={chat:chatWith(abort.signal,mid(m.model,m.version)),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
   status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
  brain.run({model:m.model.toLowerCase(),messages,think:S.think,web:S.web!==false,account:accountSummary(),agent:!!account&&S.consent===2,...modelSettings()},io).then(r=>{
@@ -537,7 +543,6 @@ $("close").onclick=shut;
 $("overlay").onmousedown=e=>{if(e.target===$("overlay"))shut()};
 document.onkeydown=e=>{if(e.key!=="Escape")return;if(!$("overlay").hidden)shut();else if(!$("menu").hidden)$("menu").hidden=true;else if(run)run.stop()};
 if(!["Halo","Cherub"].includes(S.model))S.model="Seraph";
-if(cloud())S.model="Cherub";
 // live status: any HTTP answer from the local server means it is up
 ping().then(()=>modelPicker());setInterval(ping,5000);
 $("msettings").innerHTML=svg("sliders");
