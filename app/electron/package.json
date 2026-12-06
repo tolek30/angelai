@@ -1,7 +1,7 @@
 {
   "name": "angelhosting-ai",
   "productName": "AngelHostingAI",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "AngelHosting AI desktop app",
   "author": "AngelHosting",
   "main": "main.js",

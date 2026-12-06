@@ -191,6 +191,7 @@ summary{list-style:none;display:inline-flex;align-items:center;gap:8px;border:1p
 .menu{border-radius:12px;padding:5px}.opt{border-radius:8px;padding:8px 10px}
 .menu.compact{min-width:200px}.menu.models{width:270px}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .opt.line{gap:8px;min-height:34px;font-size:.85rem;color:var(--text)}.opt.line .name{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.opt.line .text small{white-space:normal;line-height:1.3}.opt.described{padding-top:6px;padding-bottom:6px}
 .badge{font-style:normal;font-size:.68rem;color:var(--mute);background:var(--hi);border-radius:999px;padding:2px 8px}.opt.line:hover .badge{background:var(--inset)}
 .opt.line .right{flex:none;text-align:right;color:var(--mute);font-size:.8rem}.opt.line .num{flex:none;color:var(--mute);font-size:.78rem;width:12px;text-align:center}
 .opt.line svg{width:14px;height:14px;color:var(--mute)}.opt.line .tick{margin-right:3px}
@@ -423,7 +424,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.7.1";
+const VERSION="1.7.2";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{

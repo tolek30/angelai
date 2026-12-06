@@ -161,11 +161,26 @@ function missing(id) {
   const need = st.left?.[id] ?? st.sizes[id];
   return need ? (need >= 1e9 ? (need / 1e9).toFixed(1) + ' GB' : Math.ceil(need / 1e6) + ' MB') : '';
 }
-function menuRow(label, { badge, right, on, key, more, off, pick } = {}) {
+// one line under each model in the menu
+const ABOUT = {
+  'cherub-0.6': 'Smartest. Server problems and code',
+  'cherub-0.5': 'Same quality as 0.6, but slower',
+  'halo-0.6': 'Balanced. Everyday questions and code',
+  'halo-0.5': 'Smaller, older Halo. Lighter to run',
+  'seraph-0.6': 'Fastest. Quick everyday questions',
+  'seraph-0.5': 'Older Seraph. No pictures or Thinking',
+  forge: 'The next, bigger model',
+};
+function menuRow(label, { badge, right, on, key, more, off, pick, hint } = {}) {
   const o = el('button', 'opt line' + (on ? ' on' : '') + (more ? ' more' : ''));
   o.type = 'button'; o.setAttribute('role', 'option'); o.disabled = !!off;
   const name = el('span', 'name', label); if (badge) name.append(el('em', 'badge', badge));
-  o.append(name);
+  if (hint) {
+    o.classList.add('described');
+    const text = el('span', 'text');
+    text.append(name, el('small', '', hint));
+    o.append(text);
+  } else o.append(name);
   if (right) o.append(el('span', 'right', right));
   if (on) o.append(el('i', 'tick'));
   else if (key) o.append(el('span', 'num', key));
@@ -203,7 +218,12 @@ function modelPicker() {
     // in cloud mode the list is what the host offers
     const offered = name => cloudModels.filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => [name, id.slice(name.length + 1)]).sort().reverse();
     const list = cloud() ? ['Cherub', 'Halo', 'Seraph'].flatMap(offered) : [...(hasCherub ? ['Cherub'] : []), 'Halo', 'Seraph'].flatMap(name => versionsOf(name).reverse().map(v => [name, v]));
-    list.forEach(([name, v], i) => menu.append(menuRow(name + ' ' + v, { key: String(i + 1), badge: cloud() ? 'Cloud' : missing(name.toLowerCase() + '-' + v), on: S.model === name && version(name) === v, pick: () => choose(name, v) })));
+    // only the newest of each is listed here; older ones are under More models
+    const newest = {};
+    for (const [name, v] of list) if (!newest[name] || parseFloat(v) > parseFloat(newest[name])) newest[name] = v;
+    const older = list.filter(([name, v]) => v !== newest[name]);
+    const modelRow = ([name, v], key) => menuRow(name + ' ' + v, { key, hint: ABOUT[name.toLowerCase() + '-' + v], badge: cloud() ? 'Cloud' : missing(name.toLowerCase() + '-' + v), on: S.model === name && version(name) === v, pick: () => choose(name, v) });
+    list.filter(([name, v]) => v === newest[name]).forEach((m, i) => menu.append(modelRow(m, String(i + 1))));
     // moving back onto a model row closes the side menu
     menu.querySelectorAll('.opt').forEach(o => o.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; });
     menu.append(el('hr'));
@@ -225,8 +245,15 @@ function modelPicker() {
     }
     ultra.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; };
     menu.append(thinking, ultra, el('hr'));
-    const more = menuRow('More models', { more: true });
-    submenu(more, sub => (hasCherub ? ['Forge'] : ['Cherub', 'Forge']).forEach(name => sub.append(menuRow(name, { right: name === 'Cherub' ? 'PC only' : 'Coming soon', off: true }))));
+    // says which one is in use when it is an older one
+    const inUse = older.find(([name, v]) => S.model === name && version(name) === v);
+    const more = menuRow('More models', { more: true, right: inUse ? inUse.join(' ') : '' });
+    submenu(more, sub => {
+      sub.classList.add('models');
+      older.forEach(m => sub.append(modelRow(m)));
+      if (older.length) sub.append(el('hr'));
+      (hasCherub ? ['Forge'] : ['Cherub', 'Forge']).forEach(name => sub.append(menuRow(name, { hint: name === 'Forge' ? ABOUT.forge : 'Server problems and code', right: name === 'Cherub' ? 'PC only' : 'Coming soon', off: true })));
+    });
     menu.append(more);
   });
   box.replaceChildren(b);
