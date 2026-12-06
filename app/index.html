@@ -423,7 +423,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.7.0";
+const VERSION="1.7.1";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -507,7 +507,7 @@ async function ping(){if(loading||run)return;await refresh();showStatus()}
 const chatWith=(signal,id,wake)=>async(messages,{tools,onText,...options})=>{
  const remote=cloud();let r;
  try{r=await fetch((remote?CLOUD:"http://127.0.0.1:"+st.port)+"/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+(remote?S.cloudCode:st.key)},
-  body:JSON.stringify({messages,...(remote?{model:id}:{}),repeat_penalty:1.05,frequency_penalty:0.2,...options,...(tools?{tools}:{}),stream:true,chat_template_kwargs:{enable_thinking:false}})})}
+  body:JSON.stringify({messages,...(remote?{model:id,wait_notes:true}:{}),repeat_penalty:1.05,frequency_penalty:0.2,...options,...(tools?{tools}:{}),stream:true,chat_template_kwargs:{enable_thinking:false}})})}
  catch(e){if(!remote||signal.aborted)throw e;cloudState="";throw {error:"Could not reach the cloud. Check your internet connection."}}
  if(!r.ok){
   if(remote){cloudState="";const why=(await r.json().catch(()=>({}))).error;throw {error:typeof why==="string"?why:r.status===413?"That is too large to send.":"The cloud is offline right now."}}
@@ -519,7 +519,7 @@ const chatWith=(signal,id,wake)=>async(messages,{tools,onText,...options})=>{
   buffer+=value;const lines=buffer.split("\n");buffer=lines.pop();
   for(const line of lines){
    if(!line.startsWith("data: ")||line.includes("[DONE]"))continue;
-   const data=JSON.parse(line.slice(6));if(remote&&data.waking){wake?.(true);continue}if(remote)wake?.(false);if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
+   const data=JSON.parse(line.slice(6));if(remote&&(data.waking||data.waiting)){wake?.(true,data.waiting);continue}if(remote)wake?.(false);if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
    if(data.timings)timings=data.timings;
    const delta=data.choices?.[0]?.delta||{};
    if(delta.content){text+=delta.content;onText?.(text)}
@@ -556,7 +556,8 @@ function generate(c,m){
  const count=ask=>async(a,b)=>{const r=await ask(a,b),x=r.timings;use.calls++;if(x){use.in+=(x.prompt_n||0)+(x.cache_n||0);use.out+=x.predicted_n||0;use.ms+=x.predicted_ms||0}return r};
  // the cloud sleeps when nobody is chatting: say so while it wakes up, then go back to what the reply was doing
  let before="Thinking";
- const wake=on=>{if(on){if(m.status!=="Waking up..."){before=m.status;io.status("Waking up...")}}else if(m.status==="Waking up...")io.status(before)};
+ let shown=null;
+ const wake=(on,note)=>{if(on){const text=note||"Waking up...";if(m.status!==text){if(m.status!==shown)before=m.status;shown=text;io.status(text)}}else if(shown&&m.status===shown){shown=null;io.status(before)}};
  const io={chat:count(chatWith(abort.signal,mid(m.model,m.version),wake)),...(cloud()?{chatAs:id=>count(chatWith(abort.signal,id,wake)),team:Object.fromEntries([...cloudModels].sort().map(id=>[id.split("-")[0],id]))}:{}),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
   status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
