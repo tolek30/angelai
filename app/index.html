@@ -382,7 +382,7 @@ const isLoaded=()=>has(mid());
 // cloud mode: the same app, with the model answering from the AngelHosting host
 const CLOUD="https://angelhosting.xyz/ai-cloud";
 const cloud=()=>S.where==="cloud";
-let cloudState="",cloudAt=0,cloudModels=["cherub-0.5"];
+let cloudState="",cloudAt=0,cloudModels=["cherub-0.5"],cloudAwake=false,cloudStopping=false,cloudNote="";
 async function checkCloud(){
  if(!S.cloudCode){cloudState="nocode";return}
  if(cloudState&&Date.now()-cloudAt<15000)return;
@@ -390,7 +390,7 @@ async function checkCloud(){
  try{
   const r=await fetch(CLOUD+"/health",{headers:{Authorization:"Bearer "+S.cloudCode},signal:AbortSignal.timeout(6000)});
   cloudState=r.ok?"ready":r.status===401?"badcode":"offline";
-  if(r.ok){const list=(await r.json()).models;if(Array.isArray(list)&&String(list)!==String(cloudModels)){cloudModels=list.map(String);modelPicker()}}
+  if(r.ok){const info=await r.json(),list=info.models;cloudAwake=info.sleeping===false;if(Array.isArray(list)&&String(list)!==String(cloudModels)){cloudModels=list.map(String);modelPicker()}}
  }catch(e){cloudState="offline"}
 }
 function paintWhere(){document.querySelectorAll("#where button").forEach(b=>{const on=b.dataset.w===(S.where||"local");b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
@@ -423,7 +423,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.6.0";
+const VERSION="1.6.1";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -459,7 +459,9 @@ async function refresh(){
 function showStatus(){
  if(cloud()){
   const s=$("status"),ok=isLoaded();s.className=ok?"":"off";
-  s.replaceChildren(el("i"),el("span","",ok?"Cloud ready":cloudState==="ready"?"Not offered in cloud":{nocode:"Access code needed",badcode:"Code not accepted",offline:"Cloud offline"}[cloudState]||"Connecting"));
+  s.replaceChildren(el("i"),el("span","",cloudNote||(ok?(cloudAwake?"Cloud ready":"Cloud asleep, wakes when you chat"):cloudState==="ready"?"Not offered in cloud":{nocode:"Access code needed",badcode:"Code not accepted",offline:"Cloud offline"}[cloudState]||"Connecting")));
+  // the model in the cloud costs money while it runs: anyone with a code can put it to sleep (it also sleeps by itself when nobody chats)
+  if(ok&&cloudAwake){const x=el("button","eject",cloudStopping?"Stopping...":"Stop model");x.type="button";x.disabled=cloudStopping;x.title="Put the cloud model to sleep. It wakes up again when someone chats.";x.onclick=e=>{e.stopPropagation();stopCloud()};s.append(x)}
   const code=el("button",ok||cloudState==="offline"?"eject":"primary",ok||cloudState==="offline"?"Code":"Enter code");code.type="button";code.onclick=e=>{e.stopPropagation();cloudPanel()};s.append(code);
   // a model still held on this device can be put out from here too
   if(st.running){const x=el("button","eject","Eject");x.type="button";x.title="Unload the model on this device";x.onclick=eject;s.append(x)}
@@ -490,10 +492,19 @@ async function load(){
  }catch(e){failed=st.error||"Could not load "+name+"."}
  loading=0;showStatus();
 }
+async function stopCloud(){
+ if(cloudStopping)return;
+ if(run)run.stop();
+ cloudStopping=true;cloudNote="";showStatus();
+ try{const r=await fetch(CLOUD+"/stop",{method:"POST",headers:{Authorization:"Bearer "+S.cloudCode},signal:AbortSignal.timeout(150000)});if(!r.ok){const why=(await r.json().catch(()=>({}))).error;cloudNote=typeof why==="string"?why:"The cloud could not be stopped."}}
+ catch(e){cloudNote="Could not reach the cloud."}
+ cloudStopping=false;cloudState="";await refresh();showStatus();
+ if(cloudNote)setTimeout(()=>{cloudNote="";showStatus()},6000);
+}
 async function eject(){if(run)run.stop();try{await window.seraph.stop()}catch(e){}failed="";await refresh();showStatus()}
 async function ping(){if(loading||run)return;await refresh();showStatus()}
 // one streamed request to the model on this device
-const chatWith=(signal,id)=>async(messages,{tools,onText,...options})=>{
+const chatWith=(signal,id,wake)=>async(messages,{tools,onText,...options})=>{
  const remote=cloud();let r;
  try{r=await fetch((remote?CLOUD:"http://127.0.0.1:"+st.port)+"/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+(remote?S.cloudCode:st.key)},
   body:JSON.stringify({messages,...(remote?{model:id}:{}),repeat_penalty:1.05,frequency_penalty:0.2,...options,...(tools?{tools}:{}),stream:true,chat_template_kwargs:{enable_thinking:false}})})}
@@ -508,7 +519,7 @@ const chatWith=(signal,id)=>async(messages,{tools,onText,...options})=>{
   buffer+=value;const lines=buffer.split("\n");buffer=lines.pop();
   for(const line of lines){
    if(!line.startsWith("data: ")||line.includes("[DONE]"))continue;
-   const data=JSON.parse(line.slice(6));if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
+   const data=JSON.parse(line.slice(6));if(remote&&data.waking){wake?.(true);continue}if(remote)wake?.(false);if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
    if(data.timings)timings=data.timings;
    const delta=data.choices?.[0]?.delta||{};
    if(delta.content){text+=delta.content;onText?.(text)}
@@ -543,7 +554,10 @@ function generate(c,m){
  let queued=false;
  const use=m.use={in:0,out:0,ms:0,calls:0};
  const count=ask=>async(a,b)=>{const r=await ask(a,b),x=r.timings;use.calls++;if(x){use.in+=(x.prompt_n||0)+(x.cache_n||0);use.out+=x.predicted_n||0;use.ms+=x.predicted_ms||0}return r};
- const io={chat:count(chatWith(abort.signal,mid(m.model,m.version))),...(cloud()?{chatAs:id=>count(chatWith(abort.signal,id)),team:Object.fromEntries([...cloudModels].sort().map(id=>[id.split("-")[0],id]))}:{}),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
+ // the cloud sleeps when nobody is chatting: say so while it wakes up, then go back to what the reply was doing
+ let before="Thinking";
+ const wake=on=>{if(on){if(m.status!=="Waking up..."){before=m.status;io.status("Waking up...")}}else if(m.status==="Waking up...")io.status(before)};
+ const io={chat:count(chatWith(abort.signal,mid(m.model,m.version),wake)),...(cloud()?{chatAs:id=>count(chatWith(abort.signal,id,wake)),team:Object.fromEntries([...cloudModels].sort().map(id=>[id.split("-")[0],id]))}:{}),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
   status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
  workRun(c,m,messages,io).then(r=>{
