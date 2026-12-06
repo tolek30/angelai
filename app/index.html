@@ -423,7 +423,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.6.1";
+const VERSION="1.7.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -592,7 +592,7 @@ async function addDoc(file){
 // shrink pictures before they are sent to the model
 async function attach(file){if(!file)return;if(!file.type.startsWith("image/"))return addDoc(file);const bmp=await createImageBitmap(file),k=Math.min(1,1280/Math.max(bmp.width,bmp.height)),cv=document.createElement("canvas");
  cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);setAttached(cv.toDataURL("image/jpeg",.9));
- if(S.model==="Seraph")set("model","Halo");$("q").focus()}
+ if(S.model==="Seraph"&&!(parseFloat(version("Seraph"))>=0.6))set("model","Halo");$("q").focus()}
 $("attach").onclick=()=>$("file").click();
 $("file").onchange=async e=>{const list=[...e.target.files];e.target.value="";for(const x of list.slice(0,3))await attach(x)};
 document.onpaste=e=>{const f=[...e.clipboardData.files][0];if(f){e.preventDefault();attach(f)}};

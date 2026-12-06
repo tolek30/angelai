@@ -112,7 +112,7 @@ async function modeTool(c, m, name, a) {
 // one request in whichever mode the chat belongs to
 async function workRun(c, m, messages, io) {
   const mode = modeOf(c), settings = modelSettings();
-  const base = { model: m.model.toLowerCase(), messages, think: S.think, ultra: !!S.ultra, web: S.web !== false, ...settings };
+  const base = { model: m.model.toLowerCase(), version: m.version || version(m.model), messages, think: S.think, ultra: !!S.ultra, web: S.web !== false, ...settings };
   if (mode === 'host') return brain.run({ ...base, account: accountSummary(), agent: !!account && S.consent === 2 }, io);
   await loadSkills();
   if (canCode) await folders();

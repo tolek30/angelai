@@ -6,6 +6,9 @@
  "cherub-0.5": {"desktop": true, "files": [
    {"name": "cherub-q4.gguf", "size": 5680522464, "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"},
    {"name": "cherub-mmproj-f16.gguf", "size": 918166080, "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"}]},
+ "seraph-0.6": {"files": [
+   {"name": "seraph-0.6-q4.gguf", "size": 534701760, "sha256": "91e93c9fb5807b4c434faff9f6aecfff2f78ee1980d27b970b724cfa733925ad"},
+   {"name": "seraph-0.6-mmproj-f16.gguf", "size": 204987104, "sha256": "767fd79b78966469a531f57b9b1eae906024aa3b8f0a3e0d484b73560c3e230e"}]},
  "seraph-0.5": {"files": [{"name": "seraph-q8.gguf", "size": 639446880, "sha256": "1b2cdbc1687e791a17ff64bce6f42aad1489301fb6c0db76b78524ccba51e3ed"}]},
  "halo-0.5": {"files": [
    {"name": "halo-q4.gguf", "size": 1107410144, "sha256": "07856a9330b1a1d95fb4948aa1b9e46f09052704fbc1c1d1766b9286b3fee4f0"},

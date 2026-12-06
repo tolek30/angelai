@@ -148,6 +148,8 @@ document.addEventListener('keydown', e => {
 // ---- model and version picker, next to the send button ----
 const THINKING = [['fast', 'Fast', 'Answers straight away'], ['think', 'Think', 'Reasons before answering'], ['deep', 'Deep', 'Longer reasoning and replies'], ['xhigh', 'XHigh', 'Reasons harder and checks as it goes'], ['max', 'Max', 'Also reviews its answer and fixes it']];
 const versionsOf = name => { const found = (st.models || []).filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => id.slice(name.length + 1)).sort(); return found.length ? found : ['0.5']; };
+// Seraph 0.5 cannot reason or see pictures; 0.6 can
+const oldSeraph = () => S.model === 'Seraph' && !(parseFloat(version('Seraph')) >= 0.6);
 const thinkingName = () => THINKING.find(t => t[0] === S.think)?.[1] || 'Fast';
 function choose(name, v) {
   S.versions = S.versions || {}; S.versions[name] = v; failed = '';
@@ -193,7 +195,7 @@ function modelPicker() {
   const b = el('button', 'modelbtn'); b.type = 'button'; b.setAttribute('aria-label', 'Model');
   b.append(el('b', '', title()));
   const label = () => thinkingName() + (S.ultra && S.mode !== 'host' ? ' · Ultracode' : '');
-  if (S.model !== 'Seraph') b.append(el('span', 'effort', label()));
+  if (!oldSeraph()) b.append(el('span', 'effort', label()));
   popup(b, menu => {
     menu.classList.add('compact', 'models');
     // Cherub is only listed where the device offers it (not on phones)
@@ -205,7 +207,7 @@ function modelPicker() {
     // moving back onto a model row closes the side menu
     menu.querySelectorAll('.opt').forEach(o => o.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; });
     menu.append(el('hr'));
-    const thinking = menuRow('Thinking', { more: true, off: S.model === 'Seraph', right: S.model !== 'Seraph' ? thinkingName() : 'Not on Seraph' });
+    const thinking = menuRow('Thinking', { more: true, off: oldSeraph(), right: !oldSeraph() ? thinkingName() : 'Not on Seraph 0.5' });
     submenu(thinking, sub => THINKING.forEach(([v, t, hint]) => sub.append(option(t, hint, S.think === v, () => { S.think = v; save(); modelPicker(); }))));
     // only Chat and Code can hand parts of a job to a team
     const why = S.model === 'Seraph' ? 'Not on Seraph' : S.mode === 'host' ? 'Chat and Code' : '';

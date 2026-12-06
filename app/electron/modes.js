@@ -84,7 +84,7 @@
     const history = body.messages.slice(-12), last = history.at(-1), question = String(last.content || '').slice(0, 8000);
     const image = last.images?.[0] || [...history].reverse().find(m => m.images)?.images[0];
     const out = { text: '', thinking: '', tool: null, sources: [], steps: [], choices: [] };
-    if (image && name === 'seraph') return { ...out, text: "I can't see images. Switch to Halo or Cherub for pictures." };
+    if (image && name === 'seraph' && !B.modern(name, body.version)) return { ...out, text: "I can't see images. Switch to Halo or Cherub for pictures, or to Seraph 0.6." };
 
     const mine = (body.skills || []).filter(s => !SKILLS[s.name]);
     const skills = [...Object.entries(SKILLS).map(([n, s]) => ({ name: n, description: s.description })), ...mine];
@@ -108,7 +108,8 @@
     if (!small) system += '\nSkills you can read with read_skill:\n' + skills.map(s => `- ${s.name}: ${s.description}`).join('\n');
     if (named) { system += `\nFollow this skill (${named.name}):\n` + String(await readSkill(named.name)).slice(0, 3000); out.steps.push('Reading skill ' + named.name); }
     if (body.instructions) system += "\nThe user's preferences for replies:\n" + String(body.instructions).slice(0, 2000);
-    const think = B.level(name, body.think);
+    const think = B.level(name, body.think, body.version);
+    system += small ? B.VERIFY_SMALL : B.VERIFY;
     if (think) system += '\n' + think.prompt;
     if ((body.ultra || body.think === 'ultra') && !body.worker && !small && !image) system += await team({ ...body, model: name }, io, question, out);
 
