@@ -142,7 +142,7 @@ button:active{transform:scale(.97)}
 #attach{padding:0;font-size:inherit}
 #send.primary{width:38px;height:38px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}#send svg{width:19px;height:19px;stroke-width:2.4}
 .pill{display:flex;align-items:center;gap:7px;height:34px;margin:0;padding:0 13px;border-radius:999px;border:1px solid var(--line);color:var(--mute);font-size:.8rem;font-weight:600}
-.pill:hover{border-color:var(--strong);color:var(--text)}.pill.on{background:var(--hi);border-color:var(--strong);color:var(--text)}
+.pill:hover{border-color:var(--strong);color:var(--text)}.pill.on{background:var(--hi);border-color:var(--strong);color:var(--text)}.pill.danger,.pill.danger:hover{border-color:#fbbf24;color:#fbbf24}
 .pill svg{width:15px;height:15px}
 #modelpanel{position:fixed;top:64px;right:20px;width:300px;z-index:8;background:var(--surf);border:1px solid var(--strong);border-radius:20px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.4);animation:rise .2s var(--ease)}
 #modelpanel textarea.field{min-height:90px;margin-bottom:12px}.mrow span{display:flex;justify-content:space-between}.mrow b{color:var(--text)}.mrow input{width:100%;accent-color:var(--solid)}
@@ -185,6 +185,14 @@ input::placeholder,textarea::placeholder{color:var(--mute);opacity:.8}::selectio
 *{scrollbar-width:auto}textarea.field{resize:none}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}
 summary{list-style:none;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.78rem}summary::-webkit-details-marker{display:none}summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}details[open] summary::after{transform:rotate(225deg);margin-top:3px}summary:hover{color:var(--text);border-color:var(--strong)}
+.tl{display:flex;flex-direction:column;gap:8px;margin:2px 0 10px}.tl:empty{display:none}
+.think,.said,.earlier{border-left:2px solid var(--strong);padding-left:12px}.think p{margin:2px 0 0;color:var(--mute);font-size:.85rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.think small,.said>small,.earlier>small,.tstep small{display:block;color:var(--mute);font-size:.72rem}.said{border-left-color:transparent;padding-left:0}.earlier{opacity:.75;margin:0 0 14px}
+.tstep{min-width:0}.tstep .th{display:flex;align-items:baseline;gap:9px;font-size:.85rem}.tstep .th .what{min-width:0;overflow-wrap:anywhere}.tstep .th small{margin-left:auto;white-space:nowrap}
+.tstep .n{flex:none;width:19px;height:19px;border-radius:999px;border:1px solid var(--strong);display:grid;place-items:center;font-size:.68rem;color:var(--mute);align-self:flex-start}
+.tstep.bad .n{border-color:#f87171;color:#f87171}.tstep.bad .th small{color:#f87171}
+.tstep pre{margin:3px 0 0 28px;padding:0;background:none;border:0;color:var(--mute);font-size:.74rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.tstep details.more{margin:4px 0 0 28px}.tstep details.more pre{margin:2px 0 8px;max-height:260px;overflow:auto}.tstep details.more small{margin-top:8px}
 .status-line{display:flex;align-items:center;gap:10px;font-size:.85rem;color:var(--mute);margin:2px 0 8px}
 .spin{width:13px;height:13px;border-radius:50%;border:2px solid var(--strong);border-top-color:var(--text);animation:turn .8s linear infinite;flex:none}@keyframes turn{to{transform:rotate(360deg)}}
 .shimmer{background:linear-gradient(90deg,var(--mute) 30%,var(--text) 50%,var(--mute) 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 1.6s linear infinite}@keyframes shine{from{background-position:100% 0}to{background-position:-100% 0}}
@@ -329,7 +337,7 @@ let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.angel||"{}"))}ca
 let tab="general",run=null,seen=new WeakSet(),shownTab=null,shownChat;
 const calm=matchMedia("(prefers-reduced-motion: reduce)");
 const t=k=>L[S.lang][k];
-const save=()=>{try{localStorage.angel=JSON.stringify(S,(k,v)=>k==="images"||k==="files"||k==="approval"||k==="changes"?undefined:v)}catch(e){}};
+const save=()=>{const skip=(k,v)=>k==="images"||k==="files"||k==="approval"||k==="changes"?undefined:v;try{localStorage.angel=JSON.stringify(S,skip)}catch(e){try{localStorage.angel=JSON.stringify(S,(k,v)=>k==="args"||k==="result"?undefined:skip(k,v))}catch(e){}}};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const icon=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
 const I={plan:"M3 6h18v12H3zM3 10h18M7 15h4",connectors:"M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",skills:"M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 8h8M8 12h6",models:"M12 3v12m0 0-4-4m4 4 4-4M5 21h14",general:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6",appearance:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",capabilities:"M13 2 4 14h7l-1 8 9-12h-7z",personal:"M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",data:"M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",theme:"M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z",language:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2c3 3 3 17 0 20-3-3-3-17 0-20"};
@@ -362,8 +370,27 @@ function sources(m){
  return box;
 }
 function sendState(){const s=$("send");s.textContent=t(run?"stop":"send");s.innerHTML=svg(run?"stop":"send");s.title=t(run?"stop":"send");s.setAttribute("aria-label",s.title);s.disabled=!run&&!$("q").value.trim()&&!attached&&!docs.length}
+// what a reply did, in the order it happened; nothing in it is ever taken away again
+const tlThink=text=>{const d=el("div","think");d.append(el("small","","Thinking"),el("p","",text));return d};
+function tlView(list,live){
+ const wrap=el("div","tl");let n=0;
+ for(const e of list){
+  if(e.k==="think"){wrap.append(tlThink(e.text));continue}
+  if(e.k==="say"){const box=el("div","said"),body=el("div","text");if(e.note)box.append(el("small","",e.note));body.append(md(e.text));box.append(body);wrap.append(box);continue}
+  const s=el("div","tstep"+(e.ok===false?" bad":"")),head=el("div","th"),state=[e.perm,e.ok===false?"failed":e.ok===undefined?(live?"running":"interrupted"):"",e.ms>=1000?(e.ms/1000).toFixed(1)+" s":""].filter(Boolean).join(" · ");
+  head.append(el("span","n",String(++n)),el("span","what",e.title));if(state)head.append(el("small","",state));s.append(head);
+  const lines=String(e.result||"").trim().split("\n"),short=lines.slice(0,3).join("\n").slice(0,240);
+  if(short)s.append(el("pre","peek",short));
+  if((e.args&&e.args!=="{}")||(e.result&&e.result.trim()!==short)){
+   const d=el("details","more");d.open=!!e.open;d.ontoggle=()=>e.open=d.open;d.append(el("summary","","Details"));
+   if(e.args&&e.args!=="{}")d.append(el("small","","Sent"),el("pre","",e.args));
+   if(e.result)d.append(el("small","","Got back"),el("pre","",e.result));
+   s.append(d)}
+  wrap.append(s)}
+ return wrap;
+}
 function renderLog(){
- const col=el("div","col"),c=chat(),switched=shownChat!==S.cur,stick=switched||near(),top=$("log").scrollTop;shownChat=S.cur;
+const col=el("div","col"),c=chat(),switched=shownChat!==S.cur,stick=switched||near(),top=$("log").scrollTop;shownChat=S.cur;
  if(switched)col.classList.add("enter");
  if(!c){const here=typeof MODE==="object"&&S.mode!=="host"?MODE[S.mode]:null;col.append(el("div","hello",(here?here.hello:t("hello"))+(S.name?", "+S.name:"")+"?"));
   const sug=el("div","chips center");(here?here.ideas:["Show my servers","Create a server","Ask me a few questions","What is the newest Minecraft version?","What is my balance?"]).forEach(q=>{const b=el("button","chip",q);b.onclick=()=>{$("q").value=q;send()};sug.append(b)});col.append(sug)}
@@ -371,19 +398,21 @@ function renderLog(){
   const fresh=!switched&&!seen.has(x)?" enter":"";seen.add(x);
   if(x.me){const me=el("div","me"+fresh,x.text);if(x.images){const im=el("img","shot");im.src=x.images[0];me.prepend(im)}if(x.fileNames)me.prepend(el("div","filechip",x.fileNames.join(", ")));col.append(me);return}
   const d=el("div","bot"+fresh),live=run&&run.m===x;d.append(el("div","who",x.model+(x.version?" "+x.version:"")));
+  for(const old of x.earlier||[]){const box=el("div","earlier"),body=el("div","text");body.append(md(old.text));box.append(el("small","","Earlier answer"));if(old.timeline?.length)box.append(tlView(old.timeline));box.append(body);d.append(box)}
   if(x.plan){const todo=el("ul","todo");for(const p of x.plan){const item=typeof p==="string"?{text:p,state:""}:p;todo.append(el("li",item.state,item.text))}d.append(el("div","todo-title","To-do"),todo)}
-  if(x.steps)for(const step of x.steps)d.append(el("div","step",step));
-  if(x.widget){d.append(renderWidget(c,x));if(x.sources)d.append(sources(x));if(x.use&&!live)d.append(usage(x));col.append(d);return}
-  if(x.thinking){const k=el("details","thought");k.open=!!x.open;k.ontoggle=()=>x.open=k.open;k.append(el("summary","",`${t("thought")} ${x.sec||1}s`),el("p","",x.thinking));d.append(k)}
+  if(x.steps&&!x.timeline?.length)for(const step of x.steps)d.append(el("div","step",step));
+  if(x.timeline?.length&&!live)d.append(tlView(x.timeline));
+if(x.widget){d.append(renderWidget(c,x));if(x.sources)d.append(sources(x));if(x.use&&!live)d.append(usage(x));col.append(d);return}
+  if(x.thinking){const k=el("details","thought");k.open=x.open!==false;k.ontoggle=()=>x.open=k.open;k.append(el("summary","",`${t("thought")} ${x.sec||1}s`),el("p","",x.thinking));d.append(k)}
   if(live){const box=el("div");box.dataset.live="";box.append(...liveParts(x));d.append(box)}
   else if(x.key){const body=el("div","text");body.append(md(x.key==="stopped"?t("stopped"):full(x)));d.append(body)}
-  else d.append(el("div","hint","This reply was interrupted."));
-  if(x.sources&&!live)d.append(sources(x));
+  else{if(x.partial){const body=el("div","text");body.append(md(x.partial));d.append(body)}d.append(el("div","hint","This reply was interrupted."))}
+if(x.sources&&!live)d.append(sources(x));
   if(x.choices&&!live&&i===c.msgs.length-1){const pick=el("div","chips choices");x.choices.forEach(o=>{const b=el("button","chip",o);b.onclick=()=>{if(run)return;$("q").value=o;send()};pick.append(b)});d.append(pick)}
   if(x.use&&!live)d.append(usage(x));
   if(!live){const acts=el("div","acts"),cp=el("button","",t("copy")),re=el("button","",t("again"));
    cp.onclick=()=>navigator.clipboard.writeText(full(x)).then(()=>{cp.textContent=t("copied");setTimeout(()=>cp.textContent=t("copy"),1500)},()=>{});
-   re.onclick=()=>{if(run||!isLoaded())return;c.msgs[i]={model:S.model,version:version(S.model)};generate(c,c.msgs[i])};
+   re.onclick=()=>{if(run||!isLoaded())return;c.msgs[i]={model:S.model,version:version(S.model),earlier:[...(x.earlier||[]),{text:x.key==="stopped"?t("stopped"):full(x)||"",timeline:x.timeline}]};generate(c,c.msgs[i])};
    acts.append(cp,re);d.append(acts)}
   col.append(d)});
  $("log").replaceChildren(col);
@@ -515,7 +544,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.8.0";
+const VERSION="1.8.1";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -605,20 +634,20 @@ const chatWith=(signal,id,wake)=>async(messages,{tools,onText,...options})=>{
   if(remote){cloudState="";const why=(await r.json().catch(()=>({}))).error;throw {error:typeof why==="string"?why:r.status===413?"That is too large to send.":"The cloud is offline right now."}}
   throw {error:r.status===400?"This conversation is too long. Start a new chat.":"The model could not answer."};
  }
- const reader=r.body.pipeThrough(new TextDecoderStream()).getReader(),calls=[];let buffer="",text="",timings=null;
+ const reader=r.body.pipeThrough(new TextDecoderStream()).getReader(),calls=[];let buffer="",text="",timings=null,charged=null;
  for(;;){
   const {value,done}=await reader.read();if(done)break;
   buffer+=value;const lines=buffer.split("\n");buffer=lines.pop();
   for(const line of lines){
    if(!line.startsWith("data: ")||line.includes("[DONE]"))continue;
-   const data=JSON.parse(line.slice(6));if(remote&&(data.waking||data.waiting)){wake?.(true,data.waiting);continue}if(remote)wake?.(false);if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
+   const data=JSON.parse(line.slice(6));if(remote&&typeof data.charged==="number"){charged=data.charged;continue}if(remote&&(data.waking||data.waiting)){wake?.(true,data.waiting);continue}if(remote)wake?.(false);if(remote&&data.error)throw {error:typeof data.error==="string"?data.error:"The cloud could not answer."};
    if(data.timings)timings=data.timings;
    const delta=data.choices?.[0]?.delta||{};
    if(delta.content){text+=delta.content;onText?.(text)}
    for(const c of delta.tool_calls||[]){const x=calls[c.index||0]??={name:"",args:""};x.name+=c.function?.name||"";x.args+=c.function?.arguments||""}
   }
  }
- return {timings,text,calls:calls.filter(Boolean).map(c=>{let args={};try{args=JSON.parse(c.args||"{}")}catch(e){}return {name:c.name,args}})};
+ return {timings,charged,remote,text,calls:calls.filter(Boolean).map(c=>{let args={};try{args=JSON.parse(c.args||"{}")}catch(e){}return {name:c.name,args}})};
 };
 // redraw only the reply being written, so the rest of the chat stays still
 function paint(m){
@@ -626,40 +655,54 @@ function paint(m){
  const stick=near();live.replaceChildren(...liveParts(m));if(stick)toEnd();
 }
 function liveParts(m){
- const parts=[],line=el("div","status-line");line.append(el("span","spin"),el("span","shimmer",m.status||"Thinking"));parts.push(line);
- if(m.partial){const body=el("div","text caret");body.append(md(m.partial));parts.push(body)}
- return parts;
+ const parts=[],line=el("div","status-line");line.append(el("span","spin"),el("span","shimmer",m.status||"Thinking"));
+  if(m.timeline?.length)parts.push(tlView(m.timeline,true));
+  if(m.partialThink)parts.push(tlThink(m.partialThink));
+  if(m.partial){const body=el("div","text caret");body.append(md(m.partial));parts.push(body)}
+  parts.push(line);
+  return parts;
 }
+const exact=v=>"$"+v.toFixed(v>=1?2:v>=0.01?4:5);
 function usage(x){
  const u=x.use,n=v=>v.toLocaleString("en-US");
  const parts=u.calls?[n(u.out)+" tokens out",n(u.in)+" in",u.ms?(u.out/u.ms*1000).toFixed(1)+" tok/s":"speed not reported",...(u.calls>1?[u.calls+" model calls"]:[])]:["Built-in answer","0 tokens"];
- return el("div","use",[...parts,...(u.calls?[(x.sec||1)+" s"]:[])].join(" · "));
+ const money=u.cost!=null?[exact(u.cost)+" this prompt",exact(u.chat)+" this chat"]:u.free?["free on this device"]:[];
+ return el("div","use",[...money,...parts,...(u.calls?[(x.sec||1)+" s"]:[])].join(" · "));
 }
 function generate(c,m){
  m.version=m.version||version(m.model);
  if(!has(mid(m.model,m.version))){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right.":"Load "+m.model+" "+m.version+" first (top right).";save();renderLog();return}
  const abort=new AbortController(),start=Date.now();
- const done=()=>{delete m.status;delete m.partial;if(run===mine)run=null;if(cloud()){cloudAt=0;ping().then(showUsage)}save();sendState();renderLog()};
- const mine=run={m,stop(){abort.abort();if(!m.key){m.key=m.partial?"reply":"stopped";if(m.partial)m.reply=m.partial}done()}};
+ m.timeline=[];delete m.partialThink;
+  const hold=()=>{if(m.partialThink)m.timeline.push({k:"think",text:m.partialThink});delete m.partialThink};
+  const done=()=>{delete m.status;delete m.partial;delete m.partialThink;if(run===mine)run=null;if(cloud()){cloudAt=0;ping().then(showUsage)}save();sendState();renderLog()};
+ const mine=run={m,stop(){abort.abort();hold();if(!m.key){m.key=m.partial?"reply":"stopped";if(m.partial)m.reply=m.partial}done()}};
  m.status="Thinking";
  const messages=c.msgs.slice(0,c.msgs.indexOf(m)).map(x=>({role:x.me?"user":"assistant",content:x.me?x.text:x.widget?widgetText(x):x.reply||"",images:x.images,files:x.files})).filter(x=>x.content);
  let queued=false;
  const use=m.use={in:0,out:0,ms:0,calls:0};
- const count=ask=>async(a,b)=>{const r=await ask(a,b),x=r.timings;use.calls++;if(x){use.in+=(x.prompt_n||0)+(x.cache_n||0);use.out+=x.predicted_n||0;use.ms+=x.predicted_ms||0}return r};
+ const count=ask=>async(a,b)=>{const r=await ask(a,b),x=r.timings;use.calls++;if(!r.remote)use.free=true;else if(r.charged!==null){use.cost=(use.cost||0)+r.charged;c.spent=(c.spent||0)+r.charged;use.chat=c.spent}if(x){use.in+=(x.prompt_n||0)+(x.cache_n||0);use.out+=x.predicted_n||0;use.ms+=x.predicted_ms||0}return r};
  // the cloud sleeps when nobody is chatting: say so while it wakes up, then go back to what the reply was doing
  let before="Thinking";
  let shown=null;
  const wake=(on,note)=>{if(on){const text=note||"Waking up...";if(m.status!==text){if(m.status!==shown)before=m.status;shown=text;io.status(text)}}else if(shown&&m.status===shown){shown=null;io.status(before)}};
  const io={chat:count(chatWith(abort.signal,mid(m.model,m.version),wake)),...(cloud()?{chatAs:id=>count(chatWith(abort.signal,id,wake)),team:Object.fromEntries([...cloudModels].sort().map(id=>[id.split("-")[0],id]))}:{}),search:q=>window.seraph.search(q),tool:(n,a)=>agentTool(n,a),plan:list=>{if(run!==mine)return;m.plan=list;renderLog();toEnd()},
-  status:(text,partial)=>{if(run!==mine)return;m.status=text;if(partial!==undefined)m.partial=partial;
+  log:e=>{if(run!==mine)return;m.timeline.push(e);if(e.k!=="step"){delete m.partial;delete m.partialThink}save();paint(m)},
+   status:(text,partial,think)=>{if(run!==mine)return;m.status=text;if(partial!==undefined){
+     // text about to be wiped is filed first
+     if(partial===""&&m.partial){m.timeline.push({k:"say",text:m.partial});delete m.partialThink}
+     if(partial===""&&!think)hold();m.partial=partial;m.partialThink=think||""}
    if(!queued){queued=true;setTimeout(()=>{queued=false;if(run===mine)paint(m)},60)}}};
  workRun(c,m,messages,io).then(r=>{
   if(run!==mine)return;
-  m.sec=Math.max(1,Math.round((Date.now()-start)/1000));m.thinking=r.thinking||"";
-  if(r.sources.length)m.sources=r.sources;if(r.choices.length>1)m.choices=r.choices;if(r.steps.length)m.steps=r.steps;
+   m.sec=Math.max(1,Math.round((Date.now()-start)/1000));
+   // the answer itself is shown once, below the steps
+   m.timeline=m.timeline.filter(e=>!(e.k==="say"&&e.text.trim()===String(r.text||"").trim()));
+   if(r.thinking&&!m.timeline.some(e=>e.k==="think"&&e.text.trim()===r.thinking.trim()))m.timeline.push({k:"think",text:r.thinking});
+if(r.sources.length)m.sources=r.sources;if(r.choices.length>1)m.choices=r.choices;if(r.steps.length)m.steps=r.steps;
   if(r.tool){run=null;delete m.status;delete m.partial;sendState();onTool(c,m,r.tool);return}
   m.key="reply";m.reply=r.text||"I have no answer for that.";done();
- },e=>{if(run!==mine)return;m.key="reply";m.reply=e&&e.error||"The model could not answer.";done()});
+  },e=>{if(run!==mine)return;hold();if(m.partial)m.timeline.push({k:"say",text:m.partial});m.key="reply";m.reply=e&&e.error||"The model could not answer.";done()});
  save();sendState();renderLog();toEnd(true);
 }
 function send(){

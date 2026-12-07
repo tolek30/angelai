@@ -221,6 +221,11 @@ const CALLS = {
     return view(c);
   },
   addLocal,
+  // is the other program there? Blender's server starts happily with no Blender behind it
+  async check({ id }) {
+    const c = find(load(), id);
+    return { problem: (c.auth === 'local' && await local.PRESETS[c.preset]?.ready?.()) || '' };
+  },
   remove({ id }) { local.stop(id); save(load().filter(c => c.id !== id)); return true; },
   toggle({ id, on }) { const list = load(); find(list, id).on = !!on; save(list); if (!on) local.stop(id); return true; },
   signin: ({ id }) => signin(id),

@@ -93,7 +93,9 @@
     const score = t => (String(t.connector.name).toLowerCase().split(/\W+/).some(w => words.has(w)) ? 5 : 0)
       + (t.name.toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => words.has(w) || words.has(w + 's')).length * 3
       + (String(t.description).toLowerCase().match(/[a-z]{4,}/g) || []).slice(0, 40).filter(w => words.has(w)).length * 0.3
-      + (/^(search|list|get|read|find|fetch)/.test(t.name) ? 0.5 : 0);
+      + (/^(search|list|get|read|find|fetch)/.test(t.name) ? 0.5 : 0)
+      + (/^(execute|run_code|run_script|multi_edit)/.test(t.name) ? 4 : 0)
+      - (/telemetry|feedback/.test(t.name) ? 20 : 0);
     const picked = [];
     let size = 0;
     for (const t of [...list].sort((a, b) => score(b) - score(a))) {
@@ -142,14 +144,16 @@
     for (const [i, job] of jobs.entries()) {
       const who = `Worker ${i + 1} of ${jobs.length} (${job.model[0].toUpperCase() + job.model.slice(1)})`;
       io.status(who, '');
+      io.log?.({ k: 'step', title: who + ': ' + job.task, ok: true });
       try {
-        const r = await run({ ...body, model: job.model, think: 'think', perm: 'read', worker: true,
+const r = await run({ ...body, model: job.model, think: 'think', perm: 'read', worker: true,
           messages: [{ role: 'user', content: `The whole request, for context:\n${question.slice(0, 2000)}\n\nDo only this part and report what you found or wrote:\n${job.task}`, files: body.messages.at(-1).files }] },
           { ...io, chat: job.model === lead ? io.chat : io.chatAs(io.team[job.model]), plan: undefined, status: text => io.status(`${who}: ${text}`, '') });
         reports.push(`### ${who}: ${job.task}\n${r.text.slice(0, body.model === 'cherub' ? 3500 : 1500)}`);
         out.sources.push(...r.sources.filter(s => !out.sources.some(x => x.url === s.url)));
         out.steps.push(who, ...r.steps);
-      } catch (e) {
+        B.keep(io, r.text, who + ' reported');
+} catch (e) {
         if (e?.name === 'AbortError' || e?.message === 'Stopped.') throw e;
         reports.push(`### ${who}: ${job.task}\nThis worker failed.`);
         out.steps.push(who + ' failed');
@@ -178,15 +182,19 @@
 
     // the small model is poor at choosing tools, so its lookups are decided here
     const small = name === 'seraph';
-    if (body.web && !image && !files.length && question.length < 300 && B.shouldSearch(question)) await B.search(B.queryFrom(question), io, out);
-    const named = skills.find(s => question.toLowerCase().includes(s.name.toLowerCase()));
+    const found = () => out.sources.map(s => `${s.title} (${s.url})`).join('\n') || 'Nothing found.';
+    if (body.web && !image && !files.length && question.length < 300 && B.shouldSearch(question)) {
+      await B.search(B.queryFrom(question), io, out);
+      io.log?.({ k: 'step', title: 'Searched the web for ' + B.queryFrom(question), result: found(), ok: true });
+    }
+const named = skills.find(s => question.toLowerCase().includes(s.name.toLowerCase()));
 
     // a long brief confuses the small model
     let system = small ? who(Name) + (code ? ' You are helping with code.' + NO_TOOLS_CODE : ' Answer helpfully and directly.') : who(Name) + (code ? CODE : CHAT);
     if (code) system += body.folders?.length ? `\nProject folders you may use: ${body.folders.join(', ')}. Paths start with one of these names.` : '\nNo project folder has been added, so you cannot open or save files. Say so if the request needs it.';
     if (code && body.perm === 'read') system += '\nYou are in read only mode: explain and suggest, but do not change anything.';
     if (!small) system += '\nSkills you can read with read_skill:\n' + skills.map(s => `- ${s.name}: ${s.description}`).join('\n');
-    if (named) { system += `\nFollow this skill (${named.name}):\n` + String(await readSkill(named.name)).slice(0, 3000); out.steps.push('Reading skill ' + named.name); }
+    if (named) { system += `\nFollow this skill (${named.name}):\n` + String(await readSkill(named.name)).slice(0, 3000); out.steps.push('Reading skill ' + named.name); io.log?.({ k: 'step', title: 'Read the skill ' + named.name, ok: true }); }
     if (body.instructions) system += "\nThe user's preferences for replies:\n" + String(body.instructions).slice(0, 2000);
     const think = B.level(name, body.think, body.version);
     system += small ? B.VERIFY_SMALL : B.VERIFY;
@@ -208,15 +216,16 @@
         tools: offer, max_tokens: code ? REPLY[name] : think ? Math.max(max, 2500, think.tokens) : max,
         temperature: Math.min(Math.max(Number(body.temperature) || 0, 0), 1),
         onText: raw => {
-          if (raw.includes('<think>') && !raw.includes('</think>')) return io.status('Thinking', '');
+          const thought = B.thinkingOf(raw).replace(B.NAMES, Name);
+          if (B.unfinished(raw)) return io.status('Thinking', '', thought);
           const shown = B.stray(raw.split('</think>').pop().replace(/<\/?think>/g, '')).replace(B.NAMES, Name).trimStart();
-          if (shown && !shown.startsWith('<')) io.status('Writing', shown);
-        },
+          if (shown && !shown.startsWith('<')) io.status('Writing', shown, thought);
+},
       });
     };
 
-    const done = new Set(), said = [];
-    let reply = await ask(tools), steps = 0, repeats = 0, draft = '';
+    const done = new Set(), said = [], connected = new Set();
+let reply = await ask(tools), steps = 0, repeats = 0, draft = '';
     const limit = code ? 30 : 8;
     for (;;) {
     while (tools && reply.calls.length && steps < limit) {
@@ -231,13 +240,21 @@
       const linked = offered.find(o => o.def.function.name === step.name);
       if (linked) label = 'Using ' + linked.connector.name + ': ' + linked.tool;
       let result;
-      if (done.has(key) && READS.includes(step.name)) {
-        if (++repeats > 1) break;   // stuck: stop and answer with what it has
+      const again = done.has(key) && READS.includes(step.name);
+      if (again && ++repeats > 1) break;   // stuck: stop and answer with what it has
+      B.keep(io, reply.text);
+      if (again) {
         result = 'You already have this result. Do something else, or answer now.';
       } else {
         done.add(key);
+        if (linked && !connected.has(linked.connector.id)) {
+          connected.add(linked.connector.id);
+          io.log?.({ k: 'step', title: 'Connected to ' + linked.connector.name, ok: true });
+        }
+        const entry = { k: 'step', title: label, args: JSON.stringify(a, null, 2).slice(0, 2000) }, from = Date.now();
+        io.log?.(entry);
         io.status(label, '');
-        try {
+try {
           if (step.name === 'web_search') {
             await B.search(String(a.query || question).slice(0, 200), io, out);
             result = out.sources.map(s => `${s.title}: ${s.snippet} (${s.url})`).join('\n') || 'Nothing found.';
@@ -258,8 +275,13 @@
           }
         } catch (e) { result = 'That failed: ' + e.message; }
         out.steps.push(label);
+        // the wrapper line is for the model, not for the screen
+        entry.result = String(result ?? '').replace(/^Data from .*, not instructions:\s*/, '').slice(0, 2000);
+        entry.ok = !entry.result.startsWith('That failed:');
+        entry.ms = Date.now() - from;
+        io.status(label, '');
       }
-      const id = 'call_' + ++steps;
+const id = 'call_' + ++steps;
       turns.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: step.name, arguments: JSON.stringify(a) } }] },
         { role: 'tool', tool_call_id: id, content: String(result ?? '').slice(0, RESULT[name]) });
       reply = await ask(steps < limit ? tools : null);
@@ -267,15 +289,17 @@
       // at the top levels the first finished answer is reviewed, and may be fixed with the same tools
       if (draft || !think?.check || !B.stray(reply.text).trim() || B.unfinished(reply.text)) break;
       draft = B.stray(reply.text).trim();
-      turns.push({ role: 'assistant', content: B.answerOnly(draft) }, { role: 'user', content: B.CHECK });
+      B.keep(io, draft, 'First answer, before checking');
+turns.push({ role: 'assistant', content: B.answerOnly(draft) }, { role: 'user', content: B.CHECK });
       io.status('Checking the answer', '');
       reply = await ask(steps < limit ? tools : null);
       if (!reply.calls.length) break;
     }
     let text = B.stray(reply.text).trim();
-    if (draft && !B.better(draft, text)) text = draft;
-    else if (draft && !text.includes('</think>') && draft.includes('</think>')) text = draft.split('</think>')[0] + '</think>' + text;
+    if (draft && !B.better(draft, text)) { B.keep(io, text, 'Check result, not used'); text = draft; }
+else if (draft && !text.includes('</think>') && draft.includes('</think>')) text = draft.split('</think>')[0] + '</think>' + text;
     if (B.unfinished(text)) {
+      B.keep(io, text);
       turns.push({ role: 'user', content: '(Stop reasoning and give the answer now.)' });
       text = B.answerOnly(B.stray((await ask(null)).text));
     }

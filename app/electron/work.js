@@ -59,10 +59,16 @@ function showModes() {
 
 // ---- asking permission inside the chat ----
 let pending = null;
+// the step being run says who allowed it
+function allowed(m, by) {
+  const step = [...(m.timeline || [])].reverse().find(e => e.k === 'step' && e.ok === undefined);
+  if (step) step.perm = by;
+}
 function approve(m, card) {
+  if (S.codePerm === 'all') { allowed(m, 'Allowed by AUTO'); return Promise.resolve(true); }
   return new Promise(done => {
-    pending = answer => { pending = null; delete m.approval; renderLog(); done(answer); };
-    m.approval = card; renderLog(); toEnd(true);
+    pending = answer => { pending = null; delete m.approval; allowed(m, answer ? 'You allowed it' : 'You said no'); renderLog(); done(answer); };
+m.approval = card; renderLog(); toEnd(true);
   });
 }
 // the lines that differ, with a little around them
@@ -139,6 +145,8 @@ async function modeTool(c, m, name, a) {
   }
   if (name === 'connector') {
     const { connector, tool, args } = a;
+    const notReady = canCode && (await window.seraph.connectors('check', { id: connector.id }))?.problem;
+    if (notReady) return { error: notReady };
     if (!await approve(m, { title: `Allow ${connector.name} to run ${tool}?`, path: connector.where + (cloud() ? ' · The result is sent to the cloud host' : ''), detail: JSON.stringify(args, null, 2).slice(0, 4000), yes: 'Allow' }))
       return { error: 'The user did not allow it.' };
     here();
@@ -302,7 +310,8 @@ function loadBilling() {
 }
 function planPane(p) {
   loadBilling();
-  const now = billing?.current, open = billing?.available;
+  // a plan given by the host does not stand in the way of buying one
+  const now = billing?.current, open = billing?.available, paying = now && !now.gift;
   const pay = async (where, body, b) => {
     b.disabled = true; b.textContent = 'Opening...';
     try { const r = await cloudPost(where, body); if (String(r.url).startsWith('https://')) window.open(r.url, '_blank'); billingNote = 'Finish in your browser. Your plan shows here a moment after paying.'; }
@@ -314,7 +323,7 @@ function planPane(p) {
   mark.innerHTML = icon(I.plan); mark.style.background = 'var(--hi)';
   const head = box('planhead', mark,
     box('who2', el('b', '', now ? now.name + ' plan' : 'Free'),
-      el('small', '', now ? 'Monthly. ' + (now.renews ? 'Renews on ' : 'Ends on ') + day(now.end) + '.' : S.cloudCode ? 'The usage that comes with your access code. A plan adds more every month.' : 'Enter your access code to subscribe.')),
+      el('small', '', now ? (now.gift ? 'Given by the host. ' : 'Monthly. ') + (now.renews ? 'Renews on ' : 'Ends on ') + day(now.end) + '.' : S.cloudCode ? 'The usage that comes with your access code. A plan adds more every month.' : 'Enter your access code to subscribe.')),
     billing?.manage && open ? btn('Manage plan', b => pay('/billing/portal', {}, b)) : null);
   p.append(head);
   if (now?.five) p.append(limitRow('5-hour limit', now.five), limitRow('Weekly limit', now.week));
@@ -324,8 +333,8 @@ function planPane(p) {
     const mine = now?.id === plan.id;
     const act = mine ? btn('Your current plan', () => {}, 'ghost wide')
       : !S.cloudCode ? btn('Enter access code', () => { $('overlay').hidden = true; cloudPanel(); }, 'ghost wide')
-      : btn(now ? 'Cancel ' + now.name + ' first' : 'Get ' + plan.name, b => pay('/billing/checkout', { plan: plan.id }, b), now ? 'ghost wide' : 'primary wide');
-    if (mine || now || (S.cloudCode && !open)) act.disabled = true;
+      : btn(paying ? 'Cancel ' + now.name + ' first' : 'Get ' + plan.name, b => pay('/billing/checkout', { plan: plan.id }, b), paying ? 'ghost wide' : 'primary wide');
+    if (mine || paying || (S.cloudCode && !open)) act.disabled = true;
     const list = el('ul');
     list.append(el('li', '', `≈ ${replies(weekOf(plan.usageEur) / 5)} replies per 5 hours*`), el('li', '', `≈ ${replies(weekOf(plan.usageEur))} replies per week*`), el('li', '', `Up to €${plan.usageEur} usage a month`));
     const price = box('price', el('b', '', '€' + plan.eur), el('span', '', '/ month'));
@@ -394,7 +403,7 @@ const CATALOGUE = [
 const usable = x => canCode || x.auth === 'token' || x.auth === 'none';
 const same = (c, x) => x.preset ? c.preset === x.preset : c.url === x.url;
 let linked = null, linkNote = '', linkOpen = '', linkSearch = '', linkKind = 'all', linkBusy = '';
-const toolCache = {};
+const toolCache = {}, linkProblems = {};
 async function loadLinked() {
   const r = await connect('list');
   linked = Array.isArray(r) ? r : [];
@@ -404,7 +413,7 @@ async function loadLinked() {
 async function tryLink(c) {
   linkBusy = c.id; redraw('connectors');
   try {
-    delete toolCache[c.id]; modes.forget(c.id);
+    delete toolCache[c.id]; delete linkProblems[c.id]; modes.forget(c.id);
     toolCache[c.id] = await modes.tools(a => connect('post', a), c);
     linkNote = '';
   } catch (e) { linkNote = c.name + ' did not connect. ' + e.message; }
@@ -415,7 +424,7 @@ async function linkDo(action, args, wait) {
   if (wait) redraw('connectors');
   const r = await connect(action, args);
   linkNote = r?.error || '';
-  if (args.id) { delete toolCache[args.id]; modes.forget(args.id); }
+  if (args.id) { delete toolCache[args.id]; delete linkProblems[args.id]; modes.forget(args.id); }
   await loadLinked();
   redraw('connectors');
   return r;
@@ -468,14 +477,18 @@ function drawConnectors(list) {
     list.append(el('h4', '', 'Added'));
     for (const c of mine) {
       const known = CATALOGUE.find(x => same(c, x)), count = toolCache[c.id]?.length;
-      const state = linkBusy === c.id ? 'Connecting...' : !c.signedIn ? 'Sign in needed' : !c.on ? 'Off'
+      if (canCode && c.local && c.on && linkProblems[c.id] === undefined) {
+        linkProblems[c.id] = '';
+        connect('check', { id: c.id }).then(r => { if (r?.problem) { linkProblems[c.id] = r.problem; redraw('connectors'); } });
+      }
+      const state = linkBusy === c.id ? 'Connecting...' : !c.signedIn ? 'Sign in needed' : !c.on ? 'Off' : linkProblems[c.id] ? linkProblems[c.id]
         : (c.local ? 'On this PC' : c.where) + (count ? ` · ${count} tool${count === 1 ? '' : 's'}` : '');
       const toggle = el('button', 'switch' + (c.on ? ' on' : ''));
       toggle.type = 'button'; toggle.setAttribute('role', 'switch'); toggle.setAttribute('aria-checked', c.on); toggle.setAttribute('aria-label', 'Use ' + c.name);
       toggle.onclick = () => linkDo('toggle', { id: c.id, on: !c.on });
-      list.append(entry(tile(c.name, known?.colour), c.name, el('small', c.signedIn ? '' : 'warn', state),
+      list.append(entry(tile(c.name, known?.colour), c.name, el('small', c.signedIn && !(c.on && linkProblems[c.id]) ? '' : 'warn', state),
         !c.signedIn && canCode ? btn('Sign in', async () => { const r = await linkDo('signin', { id: c.id }, 'Finish signing in in your browser...'); if (!r?.error) tryLink({ ...c, signedIn: true }); }, 'ghost small') : null,
-        c.signedIn && c.on && !count && linkBusy !== c.id ? btn('Test', () => tryLink(c), 'ghost small') : null,
+        c.signedIn && c.on && (!count || linkProblems[c.id]) && linkBusy !== c.id ? btn('Test', () => tryLink(c), 'ghost small') : null,
         twice('Remove', () => linkDo('remove', { id: c.id }), 'Remove ' + c.name), toggle));
     }
   }
@@ -517,7 +530,7 @@ function toolbar(placeholder, value, typed) {
 }
 function connectorsPane(p) {
   if (!linked) { loadLinked().then(() => redraw('connectors')); return void p.append(el('p', 'mute', 'Loading...')); }
-  p.append(el('p', 'mute', 'Halo and Cherub can use these in Chat and Code, and ask you before every action.' + (cloud() ? ' In Cloud mode, results are sent to the cloud host.' : '')));
+  p.append(el('p', 'mute', 'Halo and Cherub can use these in Chat and Code, ' + (S.codePerm === 'all' ? 'without asking while the permission is AUTO.' : 'and ask you before every action.') + (cloud() ? ' In Cloud mode, results are sent to the cloud host.' : '')));
   const list = el('div');
   const bar = toolbar('Search connectors', linkSearch, v => { linkSearch = v; drawConnectors(list); });
   if (canCode) bar.append(seg([['all', 'All'], ['local', 'This PC'], ['online', 'Online']], linkKind, v => { linkKind = v; linkOpen = ''; renderSettings(); }));
@@ -573,7 +586,7 @@ async function connectorTools(io) {
     try {
       if (!toolCache[c.id]) { io.status('Connecting to ' + c.name, ''); toolCache[c.id] = await modes.tools(a => connect('post', a), c); }
       all.push(...toolCache[c.id].map(t => ({ ...t, connector: { id: c.id, name: c.name, where: c.where } })));
-    } catch (e) { console.warn(c.name + ': ' + e.message); }
+    } catch (e) { console.warn(c.name + ': ' + e.message); io.log?.({ k: 'step', title: 'Could not connect to ' + c.name, result: e.message, ok: false }); }
   }
   return all;
 }
@@ -581,14 +594,30 @@ async function connectorTools(io) {
 // ---- hook into the window ----
 const drawLog = renderLog;
 renderLog = function () { drawLog(); decorate(); };
+async function setAuto(on) {
+  if (canCode) return !!(await window.seraph.code('auto', { on }))?.on;
+  return on && confirm('Turn on AUTO? The AI will use your connected services without asking. Something it reads could try to trick it.');
+}
+async function permit(v) {
+  const was = S.codePerm;
+  if (v === 'all' && !await setAuto(true)) return composer();
+  if (v !== 'all' && was === 'all') await setAuto(false);
+  S.codePerm = v; save(); composer();
+  // a question already waiting is answered too
+  if (v === 'all') pending?.(true);
+}
 const drawComposer = composer;
 composer = function () {
   drawComposer();
   if (S.mode === 'host') return;
   const permission = $('left').children[1];
-  if (S.mode === 'chat') permission?.remove();
-  else permission?.replaceWith(dropdown({ value: S.codePerm, icon: 'shield', label: 'Permission', onChange: v => { S.codePerm = v; save(); },
-    options: [['read', 'Read only', 'Looks, never changes anything'], ['ask', 'Ask first', 'Shows each change before making it'], ['auto', 'Auto edits', 'Edits files at once; commands still ask']] }));
+  // Chat only has connected services to ask about, so it has two choices
+  const chatting = S.mode === 'chat', all = ['all', 'AUTO', 'Accepts everything without asking'];
+  const choice = dropdown({ value: chatting && S.codePerm !== 'all' ? 'ask' : S.codePerm, icon: 'shield', label: 'Permission', onChange: permit,
+    options: chatting ? [['ask', 'Ask first', 'Asks before using a connected service'], all]
+      : [['read', 'Read only', 'Looks, never changes anything'], ['ask', 'Ask first', 'Shows each change before making it'], ['auto', 'Auto edits', 'Edits files at once; commands still ask'], all] });
+  if (S.codePerm === 'all') choice.classList.add('danger');
+  permission?.replaceWith(choice);
 };
 const drawAll = render;
 render = function () {

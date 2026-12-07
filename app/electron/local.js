@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const net = require('net');
 
 const MAX = 8 * 1024 * 1024;
 const npx = (...rest) => ['cmd.exe', '/d', '/c', 'npx', '-y', ...rest];
@@ -17,8 +18,17 @@ const PRESETS = {
   devtools: { name: 'Chrome DevTools', command: () => npx('chrome-devtools-mcp@latest'), needs: 'npx' },
   memory: { name: 'Memory', command: () => npx('@modelcontextprotocol/server-memory'), needs: 'npx' },
   thinking: { name: 'Step by step thinking', command: () => npx('@modelcontextprotocol/server-sequential-thinking'), needs: 'npx' },
-  blender: { name: 'Blender', command: () => ['cmd.exe', '/d', '/c', 'uvx', 'blender-mcp'], needs: 'uvx' },
+  blender: { name: 'Blender', command: () => ['cmd.exe', '/d', '/c', 'uvx', 'blender-mcp'], needs: 'uvx',
+    ready: async (port = 9876) => !await listening(port) && 'Blender is not connected. Open Blender, tick "MCP for Blender" under Edit > Preferences > Add-ons, then press N in the 3D view and press "Connect to MCP server" in the MCP for Blender tab.' },
 };
+
+const listening = port => new Promise(done => {
+  const s = net.connect({ port, host: 'localhost' });
+  const end = yes => { s.destroy(); done(yes); };
+  s.setTimeout(1500, () => end(false));
+  s.on('connect', () => end(true));
+  s.on('error', () => end(false));
+});
 
 const NEEDS = { npx: 'This needs Node.js installed (nodejs.org).', uvx: 'This needs uv installed (docs.astral.sh/uv).' };
 const onPath = name => (process.env.PATH || '').split(path.delimiter).some(dir => ['.exe', '.cmd', '.bat'].some(ext => dir && fs.existsSync(path.join(dir, name + ext))));
@@ -47,7 +57,9 @@ function stop(id) {
 const stopAll = () => { for (const id of [...running.keys()]) stop(id); };
 
 function start(id, command) {
-  const child = spawn(command[0], command.slice(1), { windowsHide: true, cwd: os.homedir(), stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(command[0], command.slice(1), { windowsHide: true, cwd: os.homedir(), stdio: ['pipe', 'pipe', 'pipe'],
+    // uv (Blender) trusts only its own certificates unless told to use Windows', which an antivirus or proxy relies on
+    env: { ...process.env, UV_SYSTEM_CERTS: '1', UV_NATIVE_TLS: '1' } });
   const r = { child, session: 'local-' + ++started, waiting: new Map(), said: '' };
   let rest = '';
   const end = why => {

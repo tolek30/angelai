@@ -13,6 +13,9 @@ const MAX_FILE = 400000;
 const store = () => path.join(app.getPath('userData'), 'code-folders.json');
 const skillsHome = () => path.join(app.getPath('userData'), 'skills');
 const folders = () => { try { return JSON.parse(fs.readFileSync(store(), 'utf8')).filter(f => fs.existsSync(f)); } catch { return []; } };
+// AUTO is kept here, not in the page: only a Windows dialog the page cannot press turns it on
+const autoStore = () => path.join(app.getPath('userData'), 'auto-approve.json');
+const isAuto = () => fs.existsSync(autoStore());
 const save = list => fs.writeFileSync(store(), JSON.stringify(list, null, 1));
 
 // each folder is known to the model by its name; two with the same name get a number
@@ -153,11 +156,21 @@ const CALLS = {
     else { fs.mkdirSync(path.dirname(at.full), { recursive: true }); fs.writeFileSync(at.full, after); }
     return { path: at.shown };
   },
+  async auto({ on }, win) {
+    if (!on) { fs.rmSync(autoStore(), { force: true }); return { on: false }; }
+    if (isAuto()) return { on: true };
+    const answer = await dialog.showMessageBox(win, { type: 'warning', title: 'Turn on AUTO?', message: 'In AUTO the AI does not ask before it acts.',
+      detail: 'It can create and change files, run any command on this PC and use your connected services, all without asking. A web page, file or service it reads could try to trick it into doing harm.\n\nIt stays on until you choose another permission.',
+      buttons: ['Cancel', 'Turn on AUTO'], defaultId: 0, cancelId: 0, noLink: true });
+    if (answer.response !== 1) return { on: false };
+    fs.writeFileSync(autoStore(), '');
+    return { on: true };
+  },
   async run({ command, folder }, win) {
     const at = locate(folder);
     const line = String(command || '').trim();
     if (!line || line.length > 2000) throw new Error('No command, or it is too long.');
-    const answer = await dialog.showMessageBox(win, { type: 'warning', title: 'Run a command?', message: 'The AI wants to run this command on your PC:',
+    const answer = isAuto() ? { response: 1 } : await dialog.showMessageBox(win, { type: 'warning', title: 'Run a command?', message: 'The AI wants to run this command on your PC:',
       detail: `${line}\n\nIn: ${at.full}\n\nA command can change anything your Windows account can, also outside this folder. Run it only if you understand it.`,
       buttons: ['Do not run', 'Run'], defaultId: 0, cancelId: 0, noLink: true });
     if (answer.response !== 1) return { refused: true };

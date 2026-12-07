@@ -67,11 +67,14 @@
   async function reshape(question, text, turns, ask, io) {
     const wrong = misshaped(question, text);
     if (!wrong) return text;
+    keep(io, text, 'Before rewriting it your way');
     turns.push({ role: 'assistant', content: text }, { role: 'user', content: '(That does not follow my instruction. Rewrite it: ' + wrong + '. Reply with the rewritten answer only.)' });
     io.status('Checking the answer', '');
     const next = answerOnly(stray((await ask()).text));
-    return next && !misshaped(question, next) ? next : text;
-  }
+    if (next && !misshaped(question, next)) return next;
+    keep(io, next, 'Rewrite, not used');
+    return text;
+}
 
   // passwords and tokens are hidden before any file text reaches the model
   const redact = text => String(text)
@@ -254,8 +257,17 @@
   // thinking that ran out of room before the answer began
   const unfinished = text => text.includes('<think>') && !text.includes('</think>');
   const answerOnly = text => text.split('</think>').pop().replace(/<\/?think>/g, '').trim();
+  // everything the model wrote stays on screen: its thinking, and text a later step replaces
+  const thinkingOf = raw => /<\/?think>/.test(raw) ? raw.split('</think>')[0].replace(/<\/?think>/g, '').trim() : '';
+  const keep = (io, raw, note) => {
+    const text = stray(String(raw || '')), half = unfinished(text);
+    const thought = half ? text.replace(/<\/?think>/g, '').trim() : text.includes('</think>') ? thinkingOf(text) : '';
+    const said = half ? '' : answerOnly(text);
+    if (thought) io.log?.({ k: 'think', text: thought });
+    if (said) io.log?.({ k: 'say', text: said, note });
+  };
   // a review that comes back as a short remark must not replace a full answer
-  const better = (draft, next) => {
+const better = (draft, next) => {
     const a = answerOnly(draft), b = answerOnly(next || '');
     if (!b || unfinished(next) || (a.includes('```') && !b.includes('```'))) return false;
     // a remark about the draft is not an answer
@@ -321,11 +333,12 @@
         tools, max_tokens: think ? think.tokens : name === 'seraph' ? Math.min(length, sees ? 600 : 300) : length,
         temperature: Math.min(Math.max(Number(body.temperature) || 0, 0), 1),
         onText: raw => {
-          if (raw.includes('<think>') && !raw.includes('</think>')) return io.status('Thinking', '');
+          const thought = thinkingOf(raw).replace(NAMES, Name);
+          if (unfinished(raw)) return io.status('Thinking', '', thought);
           const shown = stray(raw.split('</think>').pop().replace(/<\/?think>/g, '')).replace(NAMES, Name).trimStart();
           // the small model's text before search results are used is not shown
-          if (shown && !shown.startsWith('<')) io.status('Writing', shown);
-        },
+          if (shown && !shown.startsWith('<')) io.status('Writing', shown, thought);
+},
       });
     };
 
@@ -410,21 +423,25 @@
     }
     let text = stray(reply.text);
     if (unfinished(text) && !out.tool) {
+      keep(io, text);
       turns.push({ role: 'user', content: '(Stop reasoning and give the answer now.)' });
-      text = answerOnly(stray((await ask(null)).text));
+text = answerOnly(stray((await ask(null)).text));
     }
     if (think?.check && text && !out.tool) {
       const thought = text.includes('</think>') ? text.split('</think>')[0] + '</think>' : '';
       turns.push({ role: 'assistant', content: answerOnly(text) }, { role: 'user', content: CHECK });
+      keep(io, answerOnly(text), 'First answer, before checking');
       io.status('Checking the answer', '');
       const next = stray((await ask(null)).text);
       if (better(text, next)) text = thought + answerOnly(next);
-    }
+      else keep(io, next, 'Check result, not used');
+}
     // unsure out loud: look it up now, and if that does not settle it, say so
     if (text && !out.tool && !image && !checked.length && !unfinished(text) && UNSURE.test(answerOnly(text)) && body.web && !out.sources.length && question.length < 300 && !NO_SEARCH.test(question) && !known.length) {
+      keep(io, answerOnly(text), 'Before looking it up');
       await search(queryFrom(question), io, out);
       if (out.sources.length) {
-        const thought = text.includes('</think>') ? text.split('</think>')[0] + '</think>' : '';
+const thought = text.includes('</think>') ? text.split('</think>')[0] + '</think>' : '';
         turns.push({ role: 'assistant', content: answerOnly(text) }, { role: 'user', content: '(You sounded unsure, so web results are now in your instructions. Answer again using them. If they still do not settle it, say plainly what you could not confirm. Do not mention this note.)' });
         const next = stray((await ask(null)).text);
         if (next && !unfinished(next) && answerOnly(next)) text = thought + answerOnly(next);
@@ -449,5 +466,5 @@
     return out;
   }
 
-  globalThis.brain = { UNSURE, VERIFY, VERIFY_SMALL, modern, run, reshape, misshaped, level, CHECK, unfinished, answerOnly, better, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
+  globalThis.brain = { UNSURE, VERIFY, VERIFY_SMALL, modern, run, reshape, misshaped, level, CHECK, unfinished, answerOnly, better, keep, thinkingOf, parse, shouldSearch, redact, excerpt, search, evidence, queryFrom, stray, choices, NAMES };
 })();
