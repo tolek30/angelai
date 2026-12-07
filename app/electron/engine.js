@@ -19,8 +19,30 @@ const partSize = f => { try { return fs.statSync(path.join(dir(), f.name + '.par
 const total = m => MANIFEST[m].files.reduce((s, f) => s + f.size, 0);
 const left = m => MANIFEST[m].files.reduce((s, f) => s + (have(f) ? 0 : Math.max(0, f.size - partSize(f))), 0);
 const perModel = fn => Object.fromEntries(Object.keys(MANIFEST).map(m => [m, fn(m)]));
+// the files of a model; some are shared (Cherub 0.5 and 0.6 are the same weights)
+const filesOf = m => MANIFEST[m].files.map(f => f.name);
+const others = m => installed().filter(x => x !== m);
+const removable = m => { const keep = new Set(others(m).flatMap(filesOf)); return MANIFEST[m].files.filter(f => !keep.has(f.name)); };
+const onDisk = name => { try { return fs.statSync(path.join(dir(), name)).size; } catch { return 0; } };
+const frees = m => removable(m).reduce((s, f) => s + onDisk(f.name) + onDisk(f.name + '.part'), 0);
+const shares = m => others(m).filter(x => filesOf(x).some(n => filesOf(m).includes(n)));
 const status = () => ({ models: Object.keys(MANIFEST), installed: installed(), running, port, key, download, error,
-  sizes: perModel(total), left: perModel(left) });
+  sizes: perModel(total), left: perModel(left), frees: perModel(frees), shares: perModel(shares) });
+
+async function remove(model) {
+  if (!Object.hasOwn(MANIFEST, model)) return { error: 'Unknown model.' };
+  if (download?.state === 'running') return { error: 'Wait for the download to finish first.' };
+  const files = removable(model);
+  if (running && filesOf(running).some(n => files.some(f => f.name === n))) {
+    const old = server;
+    stop();
+    if (old && old.exitCode === null) await new Promise(done => { old.once('exit', done); setTimeout(done, 5000); });
+  }
+  try { for (const f of files) for (const name of [f.name, f.name + '.part']) fs.rmSync(path.join(dir(), name), { force: true, maxRetries: 5, retryDelay: 300 }); }
+  catch { return { error: 'A file is still in use. Close the GPU worker window and try again.' }; }
+  if (download?.model === model) download = null;
+  return {};
+}
 
 const STALL = 30000, TRIES = 6;
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -89,7 +111,7 @@ function get(model) {
 const freePort = () => new Promise(done => { const s = nets.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });
 
 function stop() {
-  if (server) { server.removeAllListeners(); server.kill(); }
+  if (server) { server.removeAllListeners('exit'); server.removeAllListeners('error'); server.on('error', () => {}); server.kill(); }
   server = null; running = null;
 }
 
@@ -111,4 +133,4 @@ async function start(model) {
   return true;
 }
 
-module.exports = { status, get, start, stop };
+module.exports = { status, get, start, stop, remove };

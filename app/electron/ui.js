@@ -1,16 +1,27 @@
 // Markdown rendering, composer controls, model download and model settings.
 // Model text is only ever inserted as text nodes, never as HTML.
 
+// only https links are made clickable; where the words differ from the address, the site is shown beside them
+function link(url, words) {
+  let host;
+  try { const u = new URL(url); if (u.protocol !== 'https:') throw 0; host = u.hostname.replace(/^www\./, ''); } catch { return document.createTextNode(words && words !== url ? `${words} (${url})` : url); }
+  const out = document.createDocumentFragment(), a = el('a', '', words || url);
+  a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = url;
+  out.append(a);
+  if (words && words !== url && !words.toLowerCase().includes(host.toLowerCase())) out.append(el('span', 'linkhost', ` (${host})`));
+  return out;
+}
 function inline(text) {
   const out = document.createDocumentFragment();
-  const re = /(`[^`\n]+`)|\*\*([^\n]+?)\*\*|\*([^*\s][^*\n]*?)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const re = /(`[^`\n]+`)|\*\*([^\n]+?)\*\*|\*([^*\s][^*\n]*?)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https:\/\/[^\s<>"'`\]]*[^\s<>"'`\]).,;:!?*])/g;
   let at = 0, m;
   while ((m = re.exec(text))) {
     out.append(text.slice(at, m.index));
-    if (m[1]) out.append(el('code', '', m[1].slice(1, -1)));
+    if (m[1]) { const inner = m[1].slice(1, -1); out.append(/^https:\/\/\S+$/.test(inner) ? link(inner) : el('code', '', inner)); }
     else if (m[2]) { const b = el('strong'); b.append(inline(m[2])); out.append(b); }
     else if (m[3]) { const i = el('em'); i.append(inline(m[3])); out.append(i); }
-    else out.append(`${m[4]} (${m[5]})`);
+    else if (m[4]) out.append(link(m[5], m[4]));
+    else out.append(link(m[6]));
     at = re.lastIndex;
   }
   out.append(text.slice(at));
@@ -254,7 +265,9 @@ function modelPicker() {
       if (older.length) sub.append(el('hr'));
       (hasCherub ? ['Forge'] : ['Cherub', 'Forge']).forEach(name => sub.append(menuRow(name, { hint: name === 'Forge' ? ABOUT.forge : 'Server problems and code', right: name === 'Cherub' ? 'PC only' : 'Coming soon', off: true })));
     });
-    menu.append(more);
+    const manage = menuRow('Delete downloaded models', { pick: openModels });
+    manage.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; };
+    menu.append(more, manage);
   });
   box.replaceChildren(b);
 }

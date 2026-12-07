@@ -172,6 +172,16 @@ const CALLS = {
       child.on('close', code => { clearTimeout(timer); done({ code, output: output.trim() || '(no output)' }); });
     });
   },
+  async open({ path: given }) {
+    const at = locate(given);
+    if (!fs.existsSync(at.full)) throw new Error('That file is not there.');
+    // opening a script or program would run it, so those are only shown in their folder
+    if (/\.(html?|txt|md|json|css|csv|log|ya?ml|toml|png|jpe?g|gif|webp|pdf)$/i.test(at.full) && fs.statSync(at.full).isFile()) {
+      const problem = await shell.openPath(at.full);
+      if (problem) throw new Error(problem);
+    } else shell.showItemInFolder(at.full);
+    return { path: at.shown };
+  },
   skills: () => skills().map(({ name, description }) => ({ name, description })),
   skill({ name }) {
     const found = skills().find(s => s.name.toLowerCase() === String(name || '').toLowerCase());

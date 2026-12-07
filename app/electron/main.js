@@ -4,6 +4,7 @@ const path = require('path');
 const account = require('./account');
 const engine = require('./engine');
 const code = require('./code');
+const connectors = require('./connectors');
 const updates = require('./updates');
 
 let win = null;
@@ -43,6 +44,7 @@ handle('models-status', () => engine.status());
 handle('models-download', model => engine.get(model));
 handle('models-start', model => engine.start(model));
 handle('models-stop', () => engine.stop());
+handle('models-remove', model => engine.remove(model));
 // the question's words go to DuckDuckGo and nowhere else; the page is only read as text
 handle('web-search', async query => {
   const r = await net.fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(String(query).slice(0, 200)), {
@@ -51,9 +53,10 @@ handle('web-search', async query => {
   return r.status === 200 ? (await r.text()).slice(0, 400000) : '';
 });
 handle('code', (name, args) => code.call(win, name, args));
+handle('connectors', (name, args) => connectors.call(name, args));
 handle('ah-connect', () => account.connect(win));
 handle('ah-disconnect', () => account.disconnect());
 handle('ah-api', (name, args) => account.call(name, args));
 
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => engine.stop());
+app.on('will-quit', () => { engine.stop(); connectors.stopAll(); });

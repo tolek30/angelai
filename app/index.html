@@ -108,6 +108,17 @@ button:active{transform:scale(.97)}
 #tools{display:flex;gap:14px;margin-bottom:8px;flex-wrap:wrap}
 .tool{display:flex;align-items:center;gap:8px;margin:0;font-size:.75rem;color:var(--mute)}
 #account{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:16px;font-size:.8rem;color:var(--mute)}
+#account:empty,#usage:empty{display:none}
+#usage{display:flex;flex-direction:column;gap:6px;padding:10px 14px;border:1px solid var(--line);border-radius:18px;background:var(--surf);font-size:.76rem;color:var(--mute)}
+#usage .top2{display:flex;justify-content:space-between;gap:8px}#usage b{color:var(--text);font-weight:600}
+#usage .bar{height:6px;border-radius:999px;background:var(--hi);overflow:hidden}#usage .bar i{display:block;height:100%;background:var(--text);border-radius:999px}#usage .bar i.low{background:#f87171}
+#usage a,#account a{color:var(--text);text-decoration:underline}
+.text a{color:var(--text);text-decoration:underline;overflow-wrap:anywhere}.linkhost{color:var(--mute);font-size:.82em}
+.text code.filelink{cursor:pointer;text-decoration:underline}
+.touched{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:.82rem}.touched>b{display:block;padding:4px 0}
+.touched summary,.touched .one{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}.touched .one{cursor:default}.touched .file{flex:1;min-width:0;overflow-wrap:anywhere}
+.touched .plus{color:#4ade80}.touched .minus{color:#f87171}.touched small{color:var(--mute)}
+.modelrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.modelrow small{display:block;color:var(--mute)}
 #account:empty{display:none}#account b{color:var(--text);font-size:.95rem}.link{align-self:flex-start;color:var(--mute);font-size:.75rem;text-decoration:underline}
 #gate{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;padding:20px}
 .gatecard{width:min(480px,100%);background:var(--surf);border:1px solid var(--strong);border-radius:28px;padding:32px;display:flex;flex-direction:column;gap:14px}
@@ -243,12 +254,38 @@ aside #user:hover{border-color:var(--strong);background:var(--hi)}
 aside #user .avatar{width:30px;height:30px;font-size:.8rem}
 aside #menu{bottom:66px}
 .models .opt.line .switch{flex:0 0 44px;width:44px;height:24px;display:block;margin-left:auto;padding:0}
+/* settings: plan cards, connector and skill lists */
+.modal{width:min(920px,94vw);height:min(680px,92vh)}#pane{container-type:inline-size}#pane h4{margin:22px 0 10px}#pane>h4:first-child{margin-top:4px}
+#pane .mute{font-size:.82rem;color:var(--mute);line-height:1.5;margin:0 0 12px}#pane .warn{margin:0 0 12px}
+.small{padding:6px 12px;font-size:.82rem;border-radius:10px}.wide{width:100%}#pane button:disabled{opacity:.5;cursor:default;box-shadow:none;transform:none}
+.tile{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff;font-weight:700;font-size:1rem}
+.who2{min-width:0;flex:1;text-align:left}.who2 b{display:block;font-size:.9rem}.who2 small{display:block;color:var(--mute);font-size:.78rem;line-height:1.4}.who2 small.warn{color:#fbbf24}
+.acts2{display:flex;gap:8px;flex:none;align-items:center}
+.entry{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+#pane .entry .ghost.danger{border-color:var(--line);color:var(--mute)}#pane .entry .ghost.danger:hover,#pane .entry .ghost.danger[data-armed]{border-color:#f87171;color:#f87171}
+.planhead{display:flex;align-items:center;gap:14px;margin-bottom:16px}.planhead .tile{color:var(--text)}.planhead .tile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.usedrow{margin-bottom:14px;font-size:.8rem;color:var(--mute)}.usedrow .top2{display:flex;justify-content:space-between;margin-bottom:6px}
+.usedrow small{display:block;margin-top:4px;font-size:.74rem}#usage .usedrow{margin:0}.meter i.low{background:#f87171}
+.meter{height:6px;border-radius:999px;background:var(--hi);overflow:hidden}.meter i{display:block;height:100%;background:var(--text)}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.plan{display:flex;flex-direction:column;gap:12px;padding:18px;border:1px solid var(--strong);border-radius:20px;background:var(--inset)}.plan.mine{border:2px solid var(--solid);padding:17px}
+.plan h5{font-size:1rem;margin:0}.price b{font-size:2rem;letter-spacing:-1px}.price span{color:var(--mute);font-size:.82rem;margin-left:4px}
+.plan ul{list-style:none;margin:0;padding:0;flex:1;font-size:.82rem;color:var(--body);line-height:1.45}.plan li{padding:7px 0;border-top:1px solid var(--line)}
+.plan button{font-size:.85rem;padding:10px 8px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.toolbar .field{flex:1;min-width:160px;padding:9px 12px;border-radius:12px;margin:0}.toolbar .seg button{padding:6px 12px;font-size:.8rem}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--inset)}.card:hover{border-color:var(--strong);background:var(--hi)}.card .plus{color:var(--mute);font-size:1.2rem}
+.linkform{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--strong);border-radius:14px;background:var(--inset)}
+.linkform small{color:var(--mute);line-height:1.5}.linkform ol{margin:0;padding-left:18px;font-size:.8rem;color:var(--body);line-height:1.6}.linkform .field{margin:0;padding:9px 12px;border-radius:10px;background:var(--surf)}
+@container (max-width:520px){.plans,.cards{grid-template-columns:1fr}.entry{flex-wrap:wrap}.entry .who2{flex:1 1 calc(100% - 60px)}.entry .acts2{margin-left:48px}}
+@media(max-width:700px){#pane{padding:16px}.modal{width:96vw}}
 </style></head><body>
 <aside>
   <div class="logo"><img src="__LOGO__" alt="">AngelHosting AI</div>
   <button class="primary" id="new"></button>
   <div id="chats"></div>
   <div id="account"></div>
+  <div id="usage"></div>
   <div id="menu" hidden></div>
   <button class="item" id="user"><span class="avatar"></span><span class="uname"></span><span style="margin-left:auto">⌃</span></button>
 </aside>
@@ -271,7 +308,7 @@ aside #menu{bottom:66px}
 const $=id=>document.getElementById(id);
 let attached=null,docs=[];
 const L={
-en:{stop:"Stop",copy:"Copy",copied:"Copied",again:"Regenerate",stopped:"Stopped",new:"New chat",settings:"Settings",theme:"Switch theme",language:"Language",user:"User",general:"General",appearance:"Appearance",capabilities:"Capabilities",personal:"Personalization",data:"Data",
+en:{plan:"Plan",connectors:"Connectors",skills:"Skills",stop:"Stop",copy:"Copy",copied:"Copied",again:"Regenerate",stopped:"Stopped",new:"New chat",settings:"Settings",models:"Models",theme:"Switch theme",language:"Language",user:"User",general:"General",appearance:"Appearance",capabilities:"Capabilities",personal:"Personalization",data:"Data",
 profile:"Profile",call:"What should we call you",name:"Your name",job:"What do you do",jobPh:"For example: designer, student, developer",iface:"Interface language",input:"Input",enter:"Send with Enter",enterSub:"When off, messages are sent with Ctrl+Enter",
 themeH:"Theme",dark:"Dark",light:"Light",system:"System",text:"Text",font:"Font size",small:"Small",medium:"Medium",large:"Large",
 capH:"Seraph capabilities",memory:"Memory",memorySub:"Seraph remembers important things from past conversations",web:"Web search",webSub:"Use fresh data from the web in answers",media:"Photo and video analysis",mediaSub:"Allow Seraph to study attached files",
@@ -279,7 +316,7 @@ custom:"Custom instructions",respond:"How should Seraph respond to you",respondP
 dataH:"Data controls",exp:"Export chats",expSub:"Download your history as a JSON file",expB:"Export",del:"Delete all chats",delSub:"This can't be undone",delB:"Delete",confirm:"Click again to confirm",
 hello:"How can I help",ask:"Message Seraph…",send:"Send",note:"Seraph can make mistakes. Check important information.",soon:"Coming soon",starting:"Loading Seraph…",offline:"Could not load Seraph.",load:"Load model",unloaded:"Seraph not loaded",ready:"Seraph loaded",first:"Load Seraph to start chatting",thought:"Thought for",thinking:"Thinking…",think:"No reasoning is shown for this preview.",
 reply:"This is a simulated answer. In a real version, the selected model would reply here.",server:"For a small modded server, I would start with 8 GB of RAM and watch the tick time before adding more."},
-ru:{stop:"Стоп",copy:"Копировать",copied:"Скопировано",again:"Заново",stopped:"Остановлено",new:"Новый чат",settings:"Настройки",theme:"Сменить тему",language:"Язык",user:"Пользователь",general:"Общие",appearance:"Внешний вид",capabilities:"Возможности",personal:"Персонализация",data:"Данные",
+ru:{plan:"Подписка",connectors:"Коннекторы",skills:"Навыки",stop:"Стоп",copy:"Копировать",copied:"Скопировано",again:"Заново",stopped:"Остановлено",new:"Новый чат",settings:"Настройки",models:"Модели",theme:"Сменить тему",language:"Язык",user:"Пользователь",general:"Общие",appearance:"Внешний вид",capabilities:"Возможности",personal:"Персонализация",data:"Данные",
 profile:"Профиль",call:"Как к вам обращаться",name:"Ваше имя",job:"Чем вы занимаетесь",jobPh:"Например: дизайнер, студент, разработчик",iface:"Язык интерфейса",input:"Ввод",enter:"Отправка по Enter",enterSub:"Если выключено, отправка по Ctrl+Enter",
 themeH:"Тема",dark:"Тёмная",light:"Светлая",system:"Системная",text:"Текст",font:"Размер шрифта",small:"Мелкий",medium:"Средний",large:"Крупный",
 capH:"Возможности Seraph",memory:"Память",memorySub:"Seraph помнит важное из прошлых разговоров",web:"Поиск в интернете",webSub:"Использовать свежие данные из сети",media:"Анализ фото и видео",mediaSub:"Разрешить Seraph изучать вложения",
@@ -295,7 +332,7 @@ const t=k=>L[S.lang][k];
 const save=()=>{try{localStorage.angel=JSON.stringify(S,(k,v)=>k==="images"||k==="files"||k==="approval"||k==="changes"?undefined:v)}catch(e){}};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const icon=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
-const I={general:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6",appearance:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",capabilities:"M13 2 4 14h7l-1 8 9-12h-7z",personal:"M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",data:"M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",theme:"M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z",language:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2c3 3 3 17 0 20-3-3-3-17 0-20"};
+const I={plan:"M3 6h18v12H3zM3 10h18M7 15h4",connectors:"M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",skills:"M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 8h8M8 12h6",models:"M12 3v12m0 0-4-4m4 4 4-4M5 21h14",general:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6",appearance:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",capabilities:"M13 2 4 14h7l-1 8 9-12h-7z",personal:"M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",data:"M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",theme:"M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z",language:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2c3 3 3 17 0 20-3-3-3-17 0-20"};
 const sys=matchMedia("(prefers-color-scheme: light)");
 function look(){document.documentElement.classList.toggle("light",S.theme==="light"||S.theme==="system"&&sys.matches);document.documentElement.style.fontSize={small:"14px",medium:"16px",large:"18px"}[S.size];document.documentElement.lang=S.lang}
 sys.onchange=look;
@@ -355,14 +392,44 @@ function renderLog(){
 function field(k,label,ph,area){const f=document.createDocumentFragment(),i=el(area?"textarea":"input","field");i.value=S[k];i.placeholder=ph;i.oninput=()=>{S[k]=i.value;save()};i.onchange=render;f.append(el("label","",label),i);return f}
 function row(title,sub,control){const r=el("div","row"),d=el("div");d.append(el("b","",title),el("small","",sub));r.append(d,control);return r}
 function sw(k){const b=el("button","switch"+(S[k]?" on":""));b.setAttribute("role","switch");b.setAttribute("aria-checked",S[k]);b.setAttribute("aria-label",k);b.onclick=()=>{S[k]=!S[k];save();b.classList.toggle("on",S[k]);b.setAttribute("aria-checked",S[k])};return b}
+const size=n=>n>=1e9?(n/1e9).toFixed(1)+" GB":Math.ceil(n/1e6)+" MB";
+const modelTitle=id=>{const [name,v]=id.split("-");return name[0].toUpperCase()+name.slice(1)+" "+v};
+let modelNote="";
+function modelsPane(p){
+ p.append(el("p","hint","Models downloaded to this device. Deleting one frees its space; you can download it again later."));
+ if(!window.seraph.remove){p.append(el("p","hint","Install the newest version of the app to delete models here."));return}
+ const have=(st.models||[]).filter(id=>(st.installed||[]).includes(id)||(st.left&&st.left[id]<st.sizes[id]));
+ if(!have.length)p.append(el("p","","No models are downloaded."));
+ for(const id of have){
+  const full=(st.installed||[]).includes(id),frees=st.frees?st.frees[id]:st.sizes[id],shared=(st.shares&&st.shares[id])||[];
+  const row=el("div","modelrow"),text=el("div"),b=el("button","ghost danger","Delete");b.type="button";
+  const about=shared.length&&!frees?"Uses the same files as "+shared.map(modelTitle).join(", ")+", so delete that one too to free space.":(full?"Frees ":"Unfinished download. Frees ")+size(frees)+(shared.length?". Keeps the files "+shared.map(modelTitle).join(", ")+" also uses.":"");
+  text.append(el("b","",modelTitle(id)),el("small","",about));
+  b.disabled=!frees;
+  let armed=false;
+  b.onclick=async()=>{
+   if(!armed){armed=true;b.textContent="Press again to delete";return}
+   if(run)run.stop();b.disabled=true;b.textContent="Deleting...";
+   const r=await window.seraph.remove(id);
+   modelNote=r&&r.error?r.error:"";ready=null;await refresh();showStatus();modelPicker();renderSettings();
+  };
+  row.append(text,b);p.append(row);
+ }
+ if(modelNote)p.append(el("p","warn",modelNote));
+}
+function openModels(){modelNote="";tab="models";$("overlay").hidden=false;refresh().then(renderSettings);renderSettings()}
 function renderSettings(){
- $("tabs").replaceChildren(...["general","appearance","data"].map(k=>{const b=el("button","item"+(k===tab?" active":""));b.innerHTML=icon(I[k]);b.append(t(k));b.onclick=()=>{tab=k;renderSettings()};return b}));
+ $("tabs").replaceChildren(...["general","appearance","plan","connectors","skills","models","data"].map(k=>{const b=el("button","item"+(k===tab?" active":""));b.innerHTML=icon(I[k]);b.append(t(k));b.onclick=()=>{tab=k;renderSettings()};return b}));
  const p=$("pane");p.replaceChildren();
  if(shownTab!==tab){shownTab=tab;p.classList.remove("enter");void p.offsetWidth;p.classList.add("enter")}const h=k=>p.append(el("h4","",t(k)));
  if(tab==="general"){h("profile");p.append(field("name",t("call"),t("name")),field("job",t("job"),t("jobPh")));h("language");p.append(el("label","",t("iface")),seg([["ru","RU  Русский"],["en","EN  English"]],S.lang,v=>set("lang",v)));h("input");p.append(row(t("enter"),t("enterSub"),sw("enter")))}
  if(tab==="appearance"){h("themeH");const g=el("div","themes");[["dark","#161616"],["light","#fff"],["system","linear-gradient(115deg,#161616 50%,#fff 50%)"]].forEach(([k,bg])=>{const b=el("button","theme"+(S.theme===k?" active":"")),i=el("i");i.style.background=bg;b.append(i,(S.theme===k?"◉ ":"○ ")+t(k));b.onclick=()=>set("theme",k);g.append(b)});p.append(g);h("text");p.append(el("label","",t("font")),seg(["small","medium","large"].map(k=>[k,t(k)]),S.size,v=>set("size",v)))}
  if(tab==="capabilities"){h("capH");["memory","web","media"].forEach(k=>p.append(row(t(k),t(k+"Sub"),sw(k))))}
  if(tab==="personal"){h("custom");p.append(field("custom",t("respond"),t("respondPh"),true))}
+ if(tab==="models"){h("models");modelsPane(p)}
+ if(tab==="plan"){h("plan");planPane(p)}
+ if(tab==="connectors"){h("connectors");connectorsPane(p)}
+ if(tab==="skills"){h("skills");skillsPane(p)}
  if(tab==="data"){h("dataH");
   const x=el("button","ghost",t("expB"));x.onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S.chats,null,2)],{type:"application/json"}));a.download="angel-chats.json";a.click();URL.revokeObjectURL(a.href)};
   const d=el("button","ghost danger",t("delB"));let armed=false;d.onclick=()=>{if(!armed){armed=true;d.textContent=t("confirm");return}if(run)run.stop();S.chats=[];S.cur=null;save();render()};
@@ -383,7 +450,7 @@ const isLoaded=()=>has(mid());
 // cloud mode: the same app, with the model answering from the AngelHosting host
 const CLOUD="https://angelhosting.xyz/ai-cloud";
 const cloud=()=>S.where==="cloud";
-let cloudState="",cloudAt=0,cloudModels=["cherub-0.5"],cloudAwake=false,cloudStopping=false,cloudNote="";
+let cloudBudget=null,cloudState="",cloudAt=0,cloudModels=["cherub-0.5"],cloudAwake=false,cloudStopping=false,cloudNote="";
 async function checkCloud(){
  if(!S.cloudCode){cloudState="nocode";return}
  if(cloudState&&Date.now()-cloudAt<15000)return;
@@ -391,9 +458,33 @@ async function checkCloud(){
  try{
   const r=await fetch(CLOUD+"/health",{headers:{Authorization:"Bearer "+S.cloudCode},signal:AbortSignal.timeout(6000)});
   cloudState=r.ok?"ready":r.status===401?"badcode":"offline";
-  if(r.ok){const info=await r.json(),list=info.models;cloudAwake=info.sleeping===false;if(Array.isArray(list)&&String(list)!==String(cloudModels)){cloudModels=list.map(String);modelPicker()}}
+  if(r.ok){const info=await r.json(),list=info.models;cloudBudget=Number.isFinite(info.budgetLeft)&&info.budget>0?{left:info.budgetLeft,total:info.budget,plan:info.plan||null}:null;cloudAwake=info.sleeping===false;if(Array.isArray(list)&&String(list)!==String(cloudModels)){cloudModels=list.map(String);modelPicker()}}
  }catch(e){cloudState="offline"}
 }
+// how much of the cloud budget is left, and the account balance, bottom left
+const dollars=n=>n>0&&n<0.01?"less than $0.01":"$"+n.toFixed(2);
+function showUsage(){
+ const box=$("usage");if(!box)return;
+ const parts=[],b=cloud()&&S.cloudCode&&cloudState==="ready"?cloudBudget:null;
+ if(b&&b.plan&&b.plan.five){
+  parts.push(el("b","",b.plan.name+" plan"),limitRow("5-hour limit",b.plan.five),limitRow("Weekly limit",b.plan.week));
+  const more=el("a","","Plan details");more.href="#";more.onclick=e=>{e.preventDefault();openPane("plan")};parts.push(more);
+ }else if(b){
+  const used=Math.min(100,Math.max(0,100*(1-b.left/b.total))),top=el("div","top2"),bar=el("div","bar"),fill=el("i",used>=80?"low":"");
+  top.append(el("b","","Cloud usage"),el("span","",(used>0&&used<1?"<1":Math.round(used))+"% used"));
+  fill.style.width=(used>0?Math.max(2,used):0)+"%";bar.append(fill);
+  parts.push(top,bar,el("span","",b.left>0?dollars(b.left)+" of $"+b.total.toFixed(2)+" left":"Used up. Get a plan, or switch to Local."));
+  const more=el("a","","Get a plan");more.href="#";more.onclick=e=>{e.preventDefault();openPane("plan")};parts.push(more);
+ }
+ if(typeof account==="object"&&account){
+  const line=el("div","top2"),up=el("a","","Top up");
+  up.href="https://manage.angelhosting.xyz/store";up.target="_blank";up.rel="noopener noreferrer";
+  line.append(el("span","","Balance: "+money(account.user.credits)),up);parts.push(line);
+ }
+ const key=parts.map(p=>p.textContent).join("|");
+ if(box.dataset.key!==key){box.dataset.key=key;box.replaceChildren(...parts)}
+}
+setInterval(showUsage,1500);
 function paintWhere(){document.querySelectorAll("#where button").forEach(b=>{const on=b.dataset.w===(S.where||"local");b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
 function setWhere(where){
  if(loading)return;
@@ -424,7 +515,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.7.2";
+const VERSION="1.8.0";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
@@ -548,7 +639,7 @@ function generate(c,m){
  m.version=m.version||version(m.model);
  if(!has(mid(m.model,m.version))){m.key="reply";m.reply=cloud()?"The cloud is not ready. Check the status at the top right.":"Load "+m.model+" "+m.version+" first (top right).";save();renderLog();return}
  const abort=new AbortController(),start=Date.now();
- const done=()=>{delete m.status;delete m.partial;if(run===mine)run=null;save();sendState();renderLog()};
+ const done=()=>{delete m.status;delete m.partial;if(run===mine)run=null;if(cloud()){cloudAt=0;ping().then(showUsage)}save();sendState();renderLog()};
  const mine=run={m,stop(){abort.abort();if(!m.key){m.key=m.partial?"reply":"stopped";if(m.partial)m.reply=m.partial}done()}};
  m.status="Thinking";
  const messages=c.msgs.slice(0,c.msgs.indexOf(m)).map(x=>({role:x.me?"user":"assistant",content:x.me?x.text:x.widget?widgetText(x):x.reply||"",images:x.images,files:x.files})).filter(x=>x.content);

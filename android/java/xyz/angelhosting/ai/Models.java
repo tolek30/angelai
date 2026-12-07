@@ -19,6 +19,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -60,6 +63,34 @@ class Models {
     return files.length() > 0;
   }
 
+  private Set<String> namesOf(String model) {
+    Set<String> names = new HashSet<>();
+    JSONArray files = files(model);
+    for (int i = 0; i < files.length(); i++) names.add(files.optJSONObject(i).optString("name"));
+    return names;
+  }
+
+  // files no other downloaded model needs
+  private Set<String> removable(String model) {
+    Set<String> names = namesOf(model);
+    for (Iterator<String> it = manifest.keys(); it.hasNext(); ) {
+      String other = it.next();
+      if (!other.equals(model) && installed(other)) names.removeAll(namesOf(other));
+    }
+    return names;
+  }
+
+  synchronized String remove(String model) {
+    if (!manifest.has(model)) return "{\"error\":\"Unknown model.\"}";
+    if ("running".equals(downloadState)) return "{\"error\":\"Wait for the download to finish first.\"}";
+    Set<String> names = removable(model);
+    if (running != null) for (String name : namesOf(running)) if (names.contains(name)) { stop(); break; }
+    boolean ok = true;
+    for (String name : names) for (File f : new File[] { new File(dir, name), new File(dir, name + ".part") }) if (f.exists()) ok &= f.delete();
+    if (model.equals(downloadModel)) { downloadModel = null; downloadState = null; }
+    return ok ? "{}" : "{\"error\":\"Could not delete the files.\"}";
+  }
+
   synchronized String status() {
     try {
       if (server != null && !server.isAlive()) {
@@ -67,7 +98,7 @@ class Models {
         error = "The model engine stopped. The phone may not have enough free memory.";
       }
       JSONArray installed = new JSONArray(), all = new JSONArray();
-      JSONObject sizes = new JSONObject(), left = new JSONObject();
+      JSONObject sizes = new JSONObject(), left = new JSONObject(), frees = new JSONObject(), shares = new JSONObject();
       for (Iterator<String> it = manifest.keys(); it.hasNext(); ) {
         String model = it.next();
         if (manifest.getJSONObject(model).optBoolean("desktop")) continue;
@@ -81,8 +112,17 @@ class Models {
         }
         sizes.put(model, total);
         left.put(model, missing);
+        long freed = 0;
+        for (String name : removable(model)) freed += new File(dir, name).length() + new File(dir, name + ".part").length();
+        frees.put(model, freed);
+        JSONArray sharing = new JSONArray();
+        for (Iterator<String> o = manifest.keys(); o.hasNext(); ) {
+          String other = o.next();
+          if (!other.equals(model) && installed(other) && !Collections.disjoint(namesOf(other), namesOf(model))) sharing.put(other);
+        }
+        shares.put(model, sharing);
       }
-      JSONObject out = new JSONObject().put("models", all).put("installed", installed).put("sizes", sizes).put("left", left)
+      JSONObject out = new JSONObject().put("models", all).put("installed", installed).put("sizes", sizes).put("left", left).put("frees", frees).put("shares", shares)
           .put("running", running == null ? JSONObject.NULL : running).put("port", port).put("key", key).put("error", error);
       out.put("download", downloadModel == null ? JSONObject.NULL
           : new JSONObject().put("model", downloadModel).put("pct", pct).put("state", downloadState).put("message", downloadMessage));

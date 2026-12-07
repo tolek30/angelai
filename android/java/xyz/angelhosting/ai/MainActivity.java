@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
   private Models models;
   private Account account;
   private Updates updates;
+  private Connectors connectors;
   private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
   private Runnable waiting;
   private ValueCallback<Uri[]> picking;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
       else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }));
     account = new Account(this, background);
+    connectors = new Connectors(this);
     web = new WebView(this);
     web.setBackgroundColor(0xff080808);
     WebSettings settings = web.getSettings();
@@ -137,6 +139,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public boolean download(String model) { return models.download(model); }
     @JavascriptInterface public boolean start(String model) { return models.start(model); }
     @JavascriptInterface public void stop() { models.stop(); }
+    @JavascriptInterface public String remove(String model) { return models.remove(model); }
     // the question's words go to DuckDuckGo and nowhere else; the page is only read as text
     @JavascriptInterface public void search(int id, String query) {
       background.execute(() -> reply(id, JSONObject.quote(page(query))));
@@ -145,6 +148,9 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void disconnect(int id) { runOnUiThread(() -> { account.disconnect(); reply(id, "true"); }); }
     @JavascriptInterface public void api(int id, String name, String args) {
       background.execute(() -> reply(id, account.call(name, args).toString()));
+    }
+    @JavascriptInterface public void connectors(int id, String name, String args) {
+      background.execute(() -> reply(id, connectors.call(name, args)));
     }
     @JavascriptInterface public void copy(String text) {
       ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("AngelHosting AI", text));
