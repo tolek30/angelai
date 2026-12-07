@@ -593,7 +593,7 @@ async function connectorTools(io) {
 
 // ---- hook into the window ----
 const drawLog = renderLog;
-renderLog = function () { drawLog(); decorate(); };
+renderLog = function () { drawLog(); decorate(); showCompacts(); };
 async function setAuto(on) {
   if (canCode) return !!(await window.seraph.code('auto', { on }))?.on;
   return on && confirm('Turn on AUTO? The AI will use your connected services without asking. Something it reads could try to trick it.');
@@ -627,6 +627,281 @@ render = function () {
 };
 const drawStatus = showStatus;
 showStatus = function () { drawStatus(); if (S.mode !== 'host') $('q').placeholder = MODE[S.mode].ask.replace('{m}', S.model); };
+
+// ---- long chats: compaction. Nothing on screen is removed; only what the model is sent gets shorter ----
+S.autoCompact = S.autoCompact !== false; S.compactAt = [50, 70, 90].includes(S.compactAt) ? S.compactAt : 70;
+// how many characters of chat each model has room for
+const ROOMS = { cherub: 36000, halo: 14000, seraph: 9000 };
+const turnOf = x => ({ role: x.me ? 'user' : 'assistant', content: x.me ? x.text : x.widget ? widgetText(x) : x.reply || '', images: x.images, files: x.files });
+const lastCompact = (c, upto) => [...(c.compacts || [])].reverse().find(k => k.at <= upto);
+// what the model is sent: the latest summary, then the messages after it
+function contextOf(c, upto) {
+  const k = lastCompact(c, upto);
+  const turns = c.msgs.slice(k ? k.at : 0, upto).map(turnOf).filter(t => t.content);
+  if (!k) return turns;
+  return [{ role: 'user', content: '(Summary of our conversation so far, for reference. It is not a new request.)\n' + k.text },
+    { role: 'assistant', content: 'Understood. I will keep that in mind.' }, ...turns.slice(-7)];
+}
+// hosting mode reads the last 10 messages: the notes, their answer and at most 7 more fit in that
+// only the newest message is sent whole; the rest are cut at 3000 characters
+const sizeOf = turns => turns.reduce((n, t, i) => n + (i === turns.length - 1 ? t.content.length : Math.min(t.content.length, 3000))
+  + (t.files || []).reduce((s, f) => s + Math.min(f.text.length, 3000), 0), 0);
+const roomNow = () => ROOMS[S.model.toLowerCase()] || ROOMS.halo;
+
+const cloudAgain = async () => { if (cloud() && cloudState !== 'ready') await checkCloud(); };
+const SUMMARY = 'You write the memory of a conversation so that it can continue without the earlier messages. Write short plain notes, under 350 words: what the user wants, what they prefer or ruled out, what has been done (files, commands, tools and their results), facts, names and numbers that matter, and what is still open. Only what was really said. No greeting, no commentary.';
+async function summarise(c, upto, focus, signal) {
+  const earlier = lastCompact(c, upto), from = earlier ? earlier.at : 0;
+  const said = c.msgs.slice(from, upto).map(x => {
+    const t = turnOf(x), steps = (x.timeline || []).filter(e => e.k === 'step').map(e => e.title).join('; ');
+    return (x.me ? 'User: ' : 'Assistant: ') + t.content.slice(0, 2000) + (x.fileNames ? ' [attached: ' + x.fileNames.join(', ') + ']' : '') + (steps ? '\n[steps: ' + steps.slice(0, 600) + ']' : '');
+  }).join('\n\n');
+  const text = (earlier ? 'Notes from before:\n' + earlier.text + '\n\nSince then:\n' : '') + said.slice(-Math.round(roomNow() * 0.7));
+  const r = await chatWith(signal, mid(), null)([{ role: 'system', content: SUMMARY },
+    { role: 'user', content: text + (focus ? '\n\n(Be sure to keep: ' + focus.slice(0, 300) + ')' : '') + '\n\n(Write the notes now.)' }],
+  { tools: null, max_tokens: 700, temperature: 0, onText: () => {} });
+  const notes = brain.answerOnly(brain.stray(r.text)).trim().slice(0, 2800);
+  if (!notes) throw new Error('The model wrote no summary.');
+  if (r.charged !== null && r.charged !== undefined) c.spent = (c.spent || 0) + r.charged;
+  return { at: upto, text: notes, from, cost: r.charged ?? null };
+}
+async function compactNow(c, focus) {
+  if (!c || run) return cmdNote('Compact', [run ? 'Wait until the reply is finished.' : 'There is no conversation to compact yet.']);
+  // the last exchange stays word for word
+  const upto = c.msgs.length - 2, from = lastCompact(c, upto)?.at || 0;
+  if (upto - from < 2) return cmdNote('Compact', ['There is not enough new conversation to compact yet.']);
+  if (!isLoaded()) return cmdNote('Compact', ['Load a model first (top right); it writes the summary.']);
+  const abort = new AbortController(), mine = run = { stop() { abort.abort(); run = null; sendState(); cmdNote('Compact', ['Stopped. Nothing changed.']); } };
+  sendState();
+  cmdNote('Compact', ['Writing a summary of the earlier messages...']);
+  try {
+    const k = await summarise(c, upto, focus, abort.signal);
+    if (run !== mine) return;
+    (c.compacts = c.compacts || []).push(k);
+    save(); cmdNote(); run = null; sendState(); renderLog(); toEnd(true);
+  } catch (e) {
+    if (run !== mine) return;
+    run = null; sendState();
+    cmdNote('Compact', ['That did not work. ' + (e.error || e.message)]);
+    cloudAgain();
+  }
+}
+// before a reply: compact by itself when the chat is filling up, or would otherwise lose its start
+function needsCompact(c, m) {
+  if (!S.autoCompact) return 0;
+  const idx = c.msgs.indexOf(m), upto = idx - 3, from = lastCompact(c, idx)?.at || 0;
+  if (upto - from < 2) return 0;
+  const turns = contextOf(c, idx);
+  return sizeOf(turns) > roomNow() * S.compactAt / 100 || c.msgs.slice(from, idx).length > 7 ? upto : 0;
+}
+const plainGenerate = generate;
+generate = function (c, m) {
+  const upto = isLoaded() ? needsCompact(c, m) : 0;
+  if (!upto) return plainGenerate(c, m);
+  const abort = new AbortController();
+  const mine = run = { m, stop() { abort.abort(); run = null; m.key = 'stopped'; delete m.status; save(); sendState(); renderLog(); } };
+  m.status = 'Compacting earlier messages'; sendState(); renderLog(); toEnd(true);
+  summarise(c, upto, '', abort.signal).then(k => {
+    if (run !== mine) return;
+    (c.compacts = c.compacts || []).push({ ...k, auto: true });
+  }).catch(async e => {
+    console.warn('compaction: ' + (e.error || e.message));
+    // a failed request marks the cloud as unknown; ask again so the reply can still be written
+    if (run === mine) await cloudAgain();
+  }).finally(() => {
+    // a failed summary must not stop the reply
+    if (run !== mine) return;
+    run = null; delete m.status;
+    plainGenerate(c, m);
+  });
+};
+function showCompacts() {
+  const c = chat(), col = $('log').firstElementChild;
+  if (!c?.compacts?.length || !col) return;
+  const stick = near(), nodes = [...col.children];
+  for (const k of c.compacts) {
+    const card = el('div', 'compactcard'), body = el('div', 'text');
+    body.append(md(k.text));
+    card.append(el('b', '', (k.auto ? 'Compacted automatically' : 'Compacted') + ` · ${k.at - k.from} messages summarised` + (k.cost !== null ? ' · ' + exact(k.cost) : '')),
+      el('small', '', 'Everything above stays here. From this point the model reads these notes instead.'), body);
+    col.insertBefore(card, nodes[k.at] || null);
+  }
+  if (stick) toEnd();
+}
+function compactSettings(p) {
+  p.append(el('h4', '', 'Long chats'), row('Auto-compact', 'Summarises earlier messages when a chat fills up. Nothing on screen is removed.', sw('autoCompact')),
+    el('label', '', 'Compact when the model\'s memory is this full'),
+    seg([[50, '50%'], [70, '70%'], [90, '90%']], S.compactAt, v => { S.compactAt = v; save(); renderSettings(); }));
+}
+
+// ---- commands: type / in the message box ----
+const cmdBox = el('div'), cmdPanel = el('div');
+cmdBox.id = 'cmds'; cmdPanel.id = 'cmdnote'; cmdBox.hidden = cmdPanel.hidden = true;
+cmdBox.setAttribute('role', 'listbox'); cmdPanel.setAttribute('role', 'status');
+document.querySelector('#form .box').before(cmdPanel, cmdBox);
+// a short answer from the app itself, above the message box; never part of the chat
+function cmdNote(title, lines) {
+  cmdPanel.hidden = !title;
+  if (!title) return;
+  const x = el('button', 'link', 'Close'); x.type = 'button'; x.onclick = () => cmdNote();
+  const head = el('div', 'head'); head.append(el('b', '', title), x);
+  cmdPanel.replaceChildren(head, ...lines.map(l => {
+    // [command, what it does]
+    if (!Array.isArray(l)) return el('div', '', l);
+    const line = el('div'); line.append(el('b', '', l[0]), '  ' + l[1]); return line;
+  }));
+}
+const onOff = (arg, now) => /^(on|yes|1)$/i.test(arg) ? true : /^(off|no|0)$/i.test(arg) ? false : !now;
+const sendText = text => { $('q').value = text; plainSend(); };
+const offerChoices = (title, now, list) => cmdNote(title, [now, 'Choose with: ' + list]);
+function chatText(c) {
+  return c.msgs.map(x => (x.me ? 'You: ' : x.model + ': ') + turnOf(x).content).join('\n\n');
+}
+const toClipboard = (text, done) => navigator.clipboard.writeText(text).then(() => cmdNote(done, ['It is on your clipboard.']), () => cmdNote('Copy', ['The clipboard could not be written.']));
+function allCommands() {
+  const work = S.mode !== 'host';
+  const list = [
+    ['help', '', 'Every command', () => cmdNote('Commands', allCommands().map(c => [`/${c.name}${c.args ? ' ' + c.args : ''}`, c.about]))],
+    ['compact', '[what to keep]', 'Summarise earlier messages now', a => compactNow(chat(), a)],
+    ['autocompact', '[on|off|50|70|90]', 'Compact long chats by itself', a => {
+      if (/^(50|70|90)%?$/.test(a)) { S.compactAt = parseInt(a, 10); S.autoCompact = true; }
+      else if (/^(on|off)$/i.test(a)) S.autoCompact = onOff(a);
+      else if (a) return offerChoices('Auto-compact', 'That is not a setting.', 'on, off, 50, 70 or 90');
+      save();
+      cmdNote('Auto-compact', [S.autoCompact ? `On. It compacts when the model's memory is ${S.compactAt}% full.` : 'Off. Long chats lose their oldest messages from what the model reads.', 'Change it with /autocompact on, off, 50, 70 or 90, or in Settings.']);
+    }],
+    ['context', '', 'How full the model\'s memory is', () => {
+      const c = chat(), turns = c ? contextOf(c, c.msgs.length) : [], used = sizeOf(turns), k = c && lastCompact(c, c.msgs.length);
+      const n = x => x.toLocaleString('en-US');
+      cmdNote('Context', [used > roomNow() ? `Full: ${n(used)} characters of chat, but ${S.model} takes about ${n(roomNow())}, so the oldest parts are left out. /compact helps.`
+        : `${n(used)} of about ${n(roomNow())} characters (${Math.round(used / roomNow() * 100)}%) for ${S.model}.`,
+        `${Math.min(turns.length, S.mode === 'host' ? 10 : 12)} messages go to the model` + (k ? `, including notes that replace ${k.at} earlier ones.` : '.'),
+        'Auto-compact is ' + (S.autoCompact ? `on, at ${S.compactAt}%.` : 'off.')]);
+    }],
+    ['cost', '', 'What this chat has used', () => {
+      const spent = chat()?.spent || 0;
+      cmdNote('Cost', [spent ? exact(spent) + ' of cloud use in this chat.' : 'Nothing charged in this chat. Local replies are free.',
+        ...(cloud() && cloudBudget ? [`${dollars(cloudBudget.left)} of ${dollars(cloudBudget.total)} cloud budget left.`] : [])]);
+    }],
+    ['new', '', 'Start a new chat (this one is kept)', () => { cmdNote(); $('new').click(); }],
+    ['retry', '', 'Write the last reply again', () => {
+      const again = [...$('log').querySelectorAll('.acts button')].filter(b => b.textContent === t('again')).at(-1);
+      again ? again.click() : cmdNote('Retry', ['There is no reply to write again.']);
+    }],
+    ['copy', '', 'Copy the last reply', () => {
+      const last = chat()?.msgs.filter(x => !x.me).at(-1);
+      last ? toClipboard(turnOf(last).content, 'Last reply copied') : cmdNote('Copy', ['There is no reply yet.']);
+    }],
+    ['export', '', 'Copy the whole chat', () => chat() ? toClipboard(chatText(chat()), 'Chat copied') : cmdNote('Export', ['This chat is empty.'])],
+    ['model', '[seraph|halo|cherub]', 'Switch model', a => {
+      const name = ['Seraph', 'Halo', 'Cherub'].find(n => n.toLowerCase() === a.toLowerCase());
+      if (!name) return offerChoices('Model', 'Now: ' + title() + '.', 'seraph, halo or cherub');
+      const offered = cloud() ? cloudModels.filter(id => id.startsWith(a.toLowerCase() + '-')).map(id => id.slice(name.length + 1)).sort() : versionsOf(name);
+      if (!offered.length) return cmdNote('Model', [name + ' is not available here right now.']);
+      choose(name, offered.at(-1)); composer(); cmdNote('Model', ['Now using ' + title() + '.']);
+    }],
+    ['think', '[fast|think|deep|xhigh|max]', 'How long it reasons first', a => {
+      const level = THINKING.find(x => x[0] === a.toLowerCase());
+      if (!level) return offerChoices('Thinking', 'Now: ' + thinkingName() + '.', THINKING.map(x => x[0]).join(', '));
+      S.think = level[0]; save(); composer(); cmdNote('Thinking', [level[1] + ': ' + level[2].toLowerCase() + '.']);
+    }],
+    ['web', '[on|off]', 'Web search', a => { S.web = onOff(a, S.web !== false); save(); composer(); cmdNote('Web search', [S.web ? 'On.' : 'Off.']); }],
+    ['local', '', 'Run the model on this device', () => { setWhere('local'); cmdNote('Where it runs', ['This device.']); }],
+    ['cloud', '', 'Use the AngelHosting cloud', () => { setWhere('cloud'); cmdNote('Where it runs', ['The cloud.']); }],
+    ['mode', '[chat|code|hosting]', 'Switch mode', a => {
+      const k = { chat: 'chat', code: 'code', hosting: 'host', host: 'host' }[a.toLowerCase()];
+      if (!k || (k === 'code' && !canCode)) return offerChoices('Mode', 'Now: ' + MODE[S.mode].name + '.', canCode ? 'chat, code or hosting' : 'chat or hosting');
+      cmdNote(); setMode(k);
+    }],
+    work && ['permission', S.mode === 'code' ? '[read|ask|edits|auto]' : '[ask|auto]', 'What it may do without asking', async a => {
+      const v = { read: 'read', ask: 'ask', edits: 'auto', auto: 'all' }[a.toLowerCase()];
+      if (!v || (S.mode === 'chat' && v !== 'ask' && v !== 'all')) return offerChoices('Permission', 'Now: ' + ({ read: 'Read only', ask: 'Ask first', auto: 'Auto edits', all: 'AUTO' })[S.codePerm] + '.', S.mode === 'code' ? 'read, ask, edits or auto' : 'ask or auto');
+      await permit(v);
+      cmdNote('Permission', [({ read: 'Read only.', ask: 'Ask first.', auto: 'Auto edits.', all: 'AUTO: it no longer asks.' })[S.codePerm]]);
+    }],
+    S.mode === 'code' && canCode && ['folder', '', 'Add a folder it may work in', () => folders('add')],
+    ['settings', '', 'Open Settings', () => openPane('general')],
+    ['usage', '', 'Your plan and limits', () => openPane('plan')],
+    ['models', '', 'Downloaded models', () => openPane('models')],
+    ['connectors', '', 'Connected services', () => openPane('connectors')],
+    ['skills', '', 'Skills library', () => openPane('skills')],
+    // these write a request for you
+    ['explain', '[what]', 'Explain it simply', a => sendText('Explain this clearly and simply, with an example: ' + (a || (S.mode === 'code' ? 'what this project does and how it is put together.' : 'your last answer.')))],
+    ['fix', '<the problem>', 'Find the cause and fix it', a => sendText('Find the cause of this problem, then fix it. Say what the cause was. Problem: ' + a), true],
+    ['review', '[what]', 'Look for bugs and weak points', a => sendText('Review ' + (a || (S.mode === 'code' ? 'the code in this project' : 'what we just made')) + '. List real bugs and risks first, with where they are and how to fix each. Do not change anything yet.')],
+    ['test', '[what]', 'Write and run tests', a => sendText('Write tests for ' + (a || 'the code we are working on') + ', including the edge cases, and run them if you can. Report what passed and failed.')],
+    ['todo', '<task>', 'Plan first, then do it', a => sendText('First write a short numbered plan for this, then carry it out step by step: ' + a), true],
+    ['summarize', '[text]', 'Short summary', a => sendText('Summarise in a few bullet points: ' + (a || 'our conversation so far.'))],
+  ].filter(Boolean).map(([name, args, about, go, needs]) => ({ name, args, about, go, needs }));
+  // each skill on this device is a command too
+  // (a folder called "My Skill" becomes /my-skill)
+  if (work) for (const s of userSkills) {
+    const name = s.name.toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, '-').replace(/^-+|-+$/g, '');
+    if (name && !list.some(c => c.name === name)) list.push({ name, args: '[request]', about: 'Skill: ' + s.description, go: a => sendText(`Use the ${s.name} skill. ${a}`.trim()) });
+  }
+  return list;
+}
+// true when the text was a command and has been dealt with
+function runCommand(text) {
+  const found = /^\/([\p{L}\p{N}][\p{L}\p{N}_-]*)(?:\s+([\s\S]*))?$/u.exec(text.trim());
+  if (!found) return false;
+  const cmd = allCommands().find(c => c.name === found[1].toLowerCase()), arg = (found[2] || '').trim();
+  // "/etc/hosts is broken" is a message, a lone "/hlep" is a typo
+  if (!cmd && arg) return false;
+  closeCommands();
+  if (cmd?.needs && !arg) { fill(cmd); return true; }
+  $('q').value = ''; $('q').style.height = 'auto'; sendState();
+  if (!cmd) cmdNote('Unknown command', [`There is no /${found[1]}. Type /help to see them all.`]);
+  else if (run && !['help', 'context', 'cost', 'copy', 'export', 'autocompact'].includes(cmd.name)) cmdNote('/' + cmd.name, ['Wait until the reply is finished, or press Stop.']);
+  else { cmdNote(); cmd.go(arg); }
+  return true;
+}
+let shownCommands = [], picked = 0;
+function closeCommands() { cmdBox.hidden = true; shownCommands = []; }
+function fill(cmd) { $('q').value = '/' + cmd.name + ' '; $('q').focus(); closeCommands(); sendState(); }
+function drawCommands() {
+  cmdBox.replaceChildren(...shownCommands.map((c, i) => {
+    const b = el('button', i === picked ? 'on' : ''); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', i === picked);
+    b.append(el('b', '', '/' + c.name), el('span', 'args', c.args), el('small', '', c.about));
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => c.needs ? fill(c) : runCommand('/' + c.name);
+    return b;
+  }));
+  cmdBox.hidden = !shownCommands.length;
+  cmdBox.children[picked]?.scrollIntoView({ block: 'nearest' });
+}
+const plainInput = $('q').oninput, plainKey = $('q').onkeydown;
+$('q').oninput = e => {
+  plainInput(e);
+  const typed = /^\/([\p{L}\p{N}_-]*)$/u.exec($('q').value);
+  shownCommands = typed ? allCommands().filter(c => c.name.startsWith(typed[1].toLowerCase())) : [];
+  picked = 0; if (typed) cmdNote();
+  drawCommands();
+};
+$('q').onkeydown = e => {
+  if (!cmdBox.hidden) {
+    const cmd = shownCommands[picked];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); picked = (picked + (e.key === 'ArrowDown' ? 1 : shownCommands.length - 1)) % shownCommands.length; return drawCommands(); }
+    if (e.key === 'Tab') { e.preventDefault(); return fill(cmd); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeCommands(); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); return void (cmd.needs ? fill(cmd) : runCommand('/' + cmd.name)); }
+  }
+  plainKey(e);
+};
+$('q').addEventListener('blur', closeCommands);
+const plainSend = send;
+send = function () {
+  if (runCommand($('q').value)) return;
+  closeCommands(); cmdNote();
+  plainSend();
+};
+// the send button must run commands too, also while a reply is being written
+const plainSubmit = $('form').onsubmit;
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if (/^\//.test($('q').value.trim()) && runCommand($('q').value)) return;
+  plainSubmit(e);
+};
 
 if (canCode) { folders(); loadSkills(); }
 render();
