@@ -224,7 +224,8 @@ summary{list-style:none;display:inline-flex;align-items:center;gap:8px;border:1p
 @media(max-width:480px){.modelbtn{padding:0 6px}.modelbtn .effort{display:none}}
 .filechip{font-size:.78rem;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--mute);width:fit-content;margin-bottom:4px}
 pre.change{white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:.78rem;background:var(--inset);border-radius:10px;padding:10px;margin:8px 0}
-.todo-title{font-size:.72rem;color:var(--mute);margin:2px 0 4px}.todo{list-style:none;margin:0 0 10px;padding:0;font-size:.84rem}
+.todobox{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0 2px;margin:0 0 8px;border-bottom:1px solid var(--line);max-height:30vh;overflow-y:auto}
+.todo-title{font-size:.72rem;color:var(--mute);margin:2px 0 4px}.todo{list-style:none;margin:0 0 8px;padding:0;font-size:.84rem}
 .todo li{padding:2px 0 2px 22px;position:relative;color:var(--mute)}.todo li::before{content:"○";position:absolute;left:3px}
 .todo li.done{color:var(--text)}.todo li.done::before{content:"✓"}.todo li.now{color:var(--text)}.todo li.now::before{content:"●"}
 #status .eject{padding:6px 12px;border-radius:10px;font-size:.8rem;font-weight:600;background:transparent;border:1px solid var(--line);color:var(--text)}#status .eject:hover{border-color:var(--strong);background:var(--hi)}
@@ -406,7 +407,7 @@ const col=el("div","col"),c=chat(),switched=shownChat!==S.cur,stick=switched||ne
   if(x.me){const me=el("div","me"+fresh,x.text);if(x.images){const im=el("img","shot");im.src=x.images[0];me.prepend(im)}if(x.fileNames)me.prepend(el("div","filechip",x.fileNames.join(", ")));col.append(me);return}
   const d=el("div","bot"+fresh),live=run&&run.m===x;d.append(el("div","who",x.model+(x.version?" "+x.version:"")));
   for(const old of x.earlier||[]){const box=el("div","earlier"),body=el("div","text");body.append(md(old.text));box.append(el("small","","Earlier answer"));if(old.timeline?.length)box.append(tlView(old.timeline));box.append(body);d.append(box)}
-  if(x.plan){const todo=el("ul","todo");for(const p of x.plan){const item=typeof p==="string"?{text:p,state:""}:p;todo.append(el("li",item.state,item.text))}d.append(el("div","todo-title","To-do"),todo)}
+  if(x.plan){const todo=el("ul","todo"),box=el("div","todobox");for(const p of x.plan){const item=typeof p==="string"?{text:p,state:""}:p;todo.append(el("li",item.state,item.text))}box.append(el("div","todo-title","To-do"),todo);d.append(box)}
   if(x.steps&&!x.timeline?.length)for(const step of x.steps)d.append(el("div","step",step));
   if(x.timeline?.length&&!live)d.append(tlView(x.timeline));
 if(x.widget){d.append(renderWidget(c,x));if(x.sources)d.append(sources(x));if(x.use&&!live)d.append(usage(x));col.append(d);return}
@@ -551,7 +552,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.8.2";
+const VERSION="1.8.3";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{

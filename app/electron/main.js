@@ -5,6 +5,7 @@ const account = require('./account');
 const engine = require('./engine');
 const code = require('./code');
 const connectors = require('./connectors');
+const webfetch = require('./webfetch');
 const updates = require('./updates');
 
 let win = null;
@@ -52,6 +53,8 @@ handle('web-search', async query => {
     signal: AbortSignal.timeout(9000) });
   return r.status === 200 ? (await r.text()).slice(0, 400000) : '';
 });
+// one page, as text: the page asks the user first unless the address came from the user or from a search
+handle('web-fetch', url => webfetch.read(url, webfetch.viaElectron(net)));
 handle('code', (name, args) => code.call(win, name, args));
 handle('connectors', (name, args) => connectors.call(name, args));
 handle('ah-connect', () => account.connect(win));

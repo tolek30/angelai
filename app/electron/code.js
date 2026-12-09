@@ -59,6 +59,21 @@ function text(file) {
   return data.toString('utf8');
 }
 
+// *.js, **/*.js, src/*.{js,ts}, test?.js
+function globRe(pattern) {
+  const p = String(pattern).trim().replace(/\\/g, '/'), plain = c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '*') {
+      if (p[i + 1] === '*') { i++; if (p[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*'; } else re += '[^/]*';
+    } else if (c === '?') re += '[^/]';
+    else if (c === '{' && p.indexOf('}', i) > i) { const end = p.indexOf('}', i); re += '(?:' + p.slice(i + 1, end).split(',').map(plain).join('|') + ')'; i = end; }
+    else re += plain(c);
+  }
+  return new RegExp('^' + re + '$', 'i');
+}
+
 function* walk(dir, depth = 0) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -115,6 +130,99 @@ const CALLS = {
     if (SENSITIVE.test(at.full) && !allowSensitive) return { sensitive: true, path: at.shown };
     return { path: at.shown, text: text(at.full) };
   },
+  // numbered lines, so edits and answers can point at a line; a long file is read in parts
+  view({ path: where, offset, limit, budget, allowSensitive }) {
+    const at = locate(where);
+    if (SENSITIVE.test(at.full) && !allowSensitive) return { sensitive: true, path: at.shown };
+    const lines = text(at.full).split('\n');
+    if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+    if (lines.length === 1 && lines[0] === '') return { path: at.shown, text: '(empty file)' };
+    const from = Math.max(1, Math.floor(Number(offset)) || 1), want = Math.min(2000, Math.max(1, Math.floor(Number(limit)) || 400));
+    if (from > lines.length) throw new Error(`The file has only ${lines.length} lines.`);
+    const room = Math.max(1000, Number(budget) || 9000), rows = [];
+    let size = 0, n = from;
+    for (; n <= lines.length && n < from + want; n++) {
+      const row = String(n).padStart(5) + '\t' + lines[n - 1].replace(/\r$/, '').slice(0, 1500);
+      if (rows.length && size + row.length > room) break;
+      rows.push(row);
+      size += row.length + 1;
+    }
+    const last = n - 1;
+    return { path: at.shown, text: rows.join('\n') + (last < lines.length ? `\n(lines ${from}-${last} of ${lines.length}; continue with offset ${last + 1})` : '') };
+  },
+  // a regular expression (or plain words) in every file, with optional lines around each hit
+  grep({ pattern, path: where, glob, case_sensitive, context, files_only }) {
+    const source = String(pattern ?? '');
+    if (!source) throw new Error('Give a word, phrase or pattern to search for.');
+    const flags = case_sensitive === true || case_sensitive === 'true' ? '' : 'i';
+    let re;
+    try { re = new RegExp(source, flags); } catch { re = new RegExp(source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags); }
+    const filter = glob ? globRe(glob) : null, wide = glob && String(glob).includes('/');
+    const near = Math.min(5, Math.max(0, Math.floor(Number(context)) || 0));
+    const places = where ? [locate(where).full] : named().map(f => f.dir);
+    const out = [], counts = new Map();
+    let seen = 0, hits = 0, cut = false;
+    for (const place of places) {
+      const single = fs.existsSync(place) && fs.statSync(place).isFile();
+      for (const file of single ? [place] : walk(place)) {
+        if (++seen > 5000) { cut = true; break; }
+        if (SENSITIVE.test(file)) continue;
+        if (filter && !filter.test(wide ? path.relative(place, file).split(path.sep).join('/') : path.basename(file))) continue;
+        let body;
+        try { body = text(file); } catch { continue; }
+        const lines = body.split('\n'), hit = [];
+        lines.forEach((line, i) => { if (re.test(line.slice(0, 1000))) hit.push(i); });
+        if (!hit.length) continue;
+        counts.set(locate(file).shown, hit.length);
+        hits += hit.length;
+        if (files_only || out.length >= 200) continue;
+        const show = new Set();
+        for (const i of hit.slice(0, 40)) for (let k = Math.max(0, i - near); k <= Math.min(lines.length - 1, i + near); k++) show.add(k);
+        const hitSet = new Set(hit);
+        let prev = -2;
+        for (const k of [...show].sort((a, b) => a - b)) {
+          if (near && prev >= 0 && k > prev + 1) out.push('--');
+          out.push(`${locate(file).shown}${hitSet.has(k) ? ':' : '-'}${k + 1}${hitSet.has(k) ? ':' : '-'} ${lines[k].trim().slice(0, 200)}`);
+          prev = k;
+        }
+      }
+      if (cut) break;
+    }
+    if (!counts.size) return { text: 'Nothing found.' };
+    if (files_only) return { text: [...counts].sort((a, b) => b[1] - a[1]).slice(0, 100).map(([f, n]) => `${f} (${n})`).join('\n') };
+    return { text: out.slice(0, 250).join('\n') + `\n(${hits} matching lines in ${counts.size} files${cut ? '; stopped after 5000 files' : ''}${out.length > 250 ? '; list cut' : ''})` };
+  },
+  // files by name pattern such as **/*.js, newest first
+  glob({ pattern, path: where }) {
+    const p = String(pattern || '').trim();
+    if (!p) throw new Error('Give a file pattern such as **/*.js');
+    const re = globRe(p), anywhere = !p.includes('/');
+    const places = where ? [locate(where).full] : named().map(f => f.dir);
+    const found = [];
+    let seen = 0;
+    for (const place of places) for (const file of walk(place)) {
+      if (++seen > 20000) break;
+      if (!(anywhere ? re.test(path.basename(file)) : re.test(path.relative(place, file).split(path.sep).join('/')))) continue;
+      let time = 0;
+      try { time = fs.statSync(file).mtimeMs; } catch {}
+      found.push({ file, time });
+    }
+    found.sort((a, b) => b.time - a.time);
+    return { text: found.length ? found.slice(0, 200).map(f => locate(f.file).shown).join('\n') + (found.length > 200 ? `\n...${found.length - 200} more` : '') : 'No files match.' };
+  },
+  // what the project's owner wrote down about working in it (AGENTS.md or CLAUDE.md at the top of an added folder)
+  notes() {
+    const out = [];
+    for (const f of named()) for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+      const file = path.join(f.dir, name);
+      try {
+        if (!fs.statSync(file).isFile() || !inside(real(f.dir), real(file))) continue;
+        out.push(`From ${f.name}/${name}:\n` + fs.readFileSync(file, 'utf8').slice(0, 3000));
+        break;
+      } catch {}
+    }
+    return { text: out.join('\n\n').slice(0, 6000) };
+  },
   search({ query, path: where }) {
     const want = String(query || '').toLowerCase(), hits = [];
     if (!want) throw new Error('Give a word or phrase to search for.');
@@ -130,7 +238,7 @@ const CALLS = {
     return { text: hits.join('\n') || 'Nothing found.' };
   },
   // works out what a change would do, without making it
-  preview({ path: where, content, find, replace }) {
+  preview({ path: where, content, find, replace, all }) {
     const at = locate(where);
     if (/(^|\/)\.git(\/|$)/.test(at.rel) || !at.rel) throw new Error('That cannot be written to.');
     const before = fs.existsSync(at.full) ? text(at.full) : null;
@@ -139,10 +247,35 @@ const CALLS = {
       if (before === null) throw new Error('That file does not exist. Use write_file to create it.');
       const eol = before.includes('\r\n') ? '\r\n' : '\n';
       const fit = s => String(s).replace(/\r\n/g, '\n').split('\n').join(eol);
-      const parts = before.split(fit(find));
-      if (!find || parts.length === 1) throw new Error('The text to replace is not in the file. Read the file and copy it exactly.');
-      if (parts.length > 2) throw new Error('The text to replace is in the file more than once. Include more lines around it.');
-      after = parts.join(fit(replace ?? ''));
+      // the line numbers of read_file are not part of the file
+      const bare = s => {
+        const rows = String(s ?? '').replace(/\r\n/g, '\n').split('\n'), used = rows.filter(r => r.trim());
+        return used.length && used.every(r => /^\s*\d{1,6}\t/.test(r)) ? rows.map(r => r.replace(/^\s*\d{1,6}\t/, '')).join('\n') : String(s ?? '');
+      };
+      const want = bare(find), put = bare(replace);
+      if (!want) throw new Error('Say which text to replace.');
+      let spots = [];
+      for (let at2 = before.indexOf(fit(want)); at2 >= 0; at2 = before.indexOf(fit(want), at2 + fit(want).length)) spots.push({ at: at2, len: fit(want).length });
+      if (!spots.length) {
+        // the same lines, apart from spaces at the end of a line
+        const loose = new RegExp(want.replace(/\r\n/g, '\n').split('\n').map(l => l.trimEnd().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]*\\r?\\n'), 'g');
+        spots = [...before.matchAll(loose)].map(x => ({ at: x.index, len: x[0].length }));
+      }
+      if (!spots.length) {
+        const first = want.split('\n').find(l => l.trim())?.trim();
+        const line = first ? before.split('\n').findIndex(l => l.includes(first)) : -1;
+        throw new Error('The text to replace is not in the file.' + (line >= 0
+          ? ` Its first line is at line ${line + 1}, but the lines after it are different. Read lines ${Math.max(1, line)} to ${line + 15} and copy them exactly.`
+          : ' Read the file and copy the text exactly.'));
+      }
+      if (spots.length > 1 && all !== true && all !== 'true') {
+        const lines = spots.slice(0, 8).map(s => before.slice(0, s.at).split('\n').length);
+        throw new Error(`The text to replace appears ${spots.length} times (lines ${lines.join(', ')}). Include more lines around it so only one place matches, or set replace_all to true to change every one.`);
+      }
+      after = '';
+      let pos = 0;
+      for (const s of spots) { after += before.slice(pos, s.at) + fit(put); pos = s.at + s.len; }
+      after += before.slice(pos);
     }
     if (typeof after !== 'string' || after.length > MAX_FILE) throw new Error('The new content is missing or too large.');
     return { path: at.shown, before, after, sensitive: SENSITIVE.test(at.full) };
@@ -166,8 +299,9 @@ const CALLS = {
     fs.writeFileSync(autoStore(), '');
     return { on: true };
   },
-  async run({ command, folder }, win) {
+  async run({ command, folder, timeout }, win) {
     const at = locate(folder);
+    const seconds = Math.min(600, Math.max(5, Math.floor(Number(timeout)) || 120));
     const line = String(command || '').trim();
     if (!line || line.length > 2000) throw new Error('No command, or it is too long.');
     const answer = isAuto() ? { response: 1 } : await dialog.showMessageBox(win, { type: 'warning', title: 'Run a command?', message: 'The AI wants to run this command on your PC:',
@@ -180,7 +314,7 @@ const CALLS = {
       const add = d => { output = (output + d).slice(-12000); };
       child.stdout.on('data', add);
       child.stderr.on('data', add);
-      const timer = setTimeout(() => { add('\n(stopped after 2 minutes)'); spawn('taskkill', ['/pid', String(child.pid), '/t', '/f']); }, 120000);
+      const timer = setTimeout(() => { add(`\n(stopped after ${seconds} seconds)`); spawn('taskkill', ['/pid', String(child.pid), '/t', '/f']); }, seconds * 1000);
       child.on('error', e => { clearTimeout(timer); done({ code: -1, output: e.message }); });
       child.on('close', code => { clearTimeout(timer); done({ code, output: output.trim() || '(no output)' }); });
     });

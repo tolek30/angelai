@@ -64,12 +64,15 @@ function allowed(m, by) {
   const step = [...(m.timeline || [])].reverse().find(e => e.k === 'step' && e.ok === undefined);
   if (step) step.perm = by;
 }
+let asking = Promise.resolve();   // one question at a time, also when several tools ask together
 function approve(m, card) {
   if (S.codePerm === 'all') { allowed(m, 'Allowed by AUTO'); return Promise.resolve(true); }
-  return new Promise(done => {
+  const mine = asking.then(() => run?.m !== m ? false : new Promise(done => {
     pending = answer => { pending = null; delete m.approval; allowed(m, answer ? 'You allowed it' : 'You said no'); renderLog(); done(answer); };
-m.approval = card; renderLog(); toEnd(true);
-  });
+    m.approval = card; renderLog(); toEnd(true);
+  }));
+  asking = mine.then(() => {}, () => {});
+  return mine;
 }
 // the lines that differ, with a little around them
 function diffView(before, after) {
@@ -152,23 +155,38 @@ async function modeTool(c, m, name, a) {
     here();
     return modes.call(x => window.seraph.connectors('post', x), connector, tool, args);
   }
+  if (name === 'web_fetch') {
+    // an address the user typed or a search found is read at once; any other is shown to the user first, because an address can carry data out
+    if (!a.trusted &&
+      !await approve(m, { title: 'Read this web page?', path: String(a.url).slice(0, 300) + (cloud() ? ' · The page text is sent to the cloud host' : ''), yes: 'Read it' }))
+      return { error: 'The user did not allow reading that page.' };
+    here();
+    if (!window.seraph.fetchPage) return { error: 'Reading web pages is not available on this device.' };
+    const r = await window.seraph.fetchPage(a.url);
+    return r?.error ? { error: r.error } : { text: r?.text || '(nothing)' };
+  }
   if (modeOf(c) !== 'code' || !canCode) return { error: 'Files are only available in Code mode.' };
   if (name === 'list_files') return call('list', { path: a.path });
-  if (name === 'search_files') return call('search', { query: a.query, path: a.path });
+  if (name === 'search_files') return call('grep', { pattern: a.query, path: a.path });
+  if (name === 'grep_files') return call('grep', { pattern: a.pattern, path: a.path, glob: a.glob, context: a.context, files_only: a.files_only, case_sensitive: a.case_sensitive });
+  if (name === 'glob_files') return call('glob', { pattern: a.pattern, path: a.path });
   if (name === 'read_file') {
-    let r = await call('read', { path: a.path });
+    const part = { path: a.path, offset: a.offset, limit: a.limit, budget: a.budget };
+    let r = await call('view', part);
     if (r.sensitive) {
       if (!await approve(m, { title: 'Read a file that may hold passwords or keys?' + (cloud() ? ' Its content is sent to the cloud host.' : ''), path: r.path, yes: 'Let it read' })) return { error: 'The user did not allow reading this file.' };
-      r = await call('read', { path: a.path, allowSensitive: true });
+      r = await call('view', { ...part, allowSensitive: true });
     }
     return { text: r.text || '(empty file)' };
   }
   if (S.codePerm === 'read') return { error: 'Read only mode: nothing may be changed or run.' };
   if (name === 'run_command') {
-    const r = await call('run', { command: a.command, folder: a.folder });
+    const r = await call('run', { command: a.command, folder: a.folder, timeout: a.timeout });
     return r.refused ? { error: 'The user chose not to run it.' } : { text: `Exit code ${r.code}\n${r.output}` };
   }
-  const change = await call('preview', name === 'write_file' ? { path: a.path, content: a.content } : { path: a.path, find: a.find, replace: a.replace });
+  const change = await call('preview', name === 'write_file' ? { path: a.path, content: a.content } : { path: a.path, find: a.find, replace: a.replace, all: a.replace_all });
+  // like a careful editor: a file that exists is read before it is replaced
+  if (name === 'write_file' && change.before !== null && !a.known) return { error: 'That file already exists and you have not read it. Read it with read_file first, then change it with edit_file (or write the whole file again if you really mean to replace it).' };
   if (change.before === change.after) return { text: 'The file already has exactly that content.' };
   if ((S.codePerm !== 'auto' || change.sensitive) &&
     !await approve(m, { title: change.before === null ? 'Create this file?' : 'Change this file?', path: change.path, before: change.before, after: change.after, yes: change.before === null ? 'Create' : 'Apply' }))
@@ -193,7 +211,9 @@ async function workRun(c, m, messages, io) {
   if (mode === 'code') m.ran = true;
   const offered = base.model === 'seraph' ? [] : await connectorTools(io);
   here();
-  return modes.run({ ...base, mode, perm: S.codePerm, folders: mode === 'code' ? dirs.map(d => d.name) : [], skills: userSkills, connectorTools: offered },
+  // what the owner of the project wrote down for working in it (AGENTS.md or CLAUDE.md)
+  const notes = mode === 'code' && canCode && base.model !== 'seraph' ? (await window.seraph.code('notes'))?.text || '' : '';
+  return modes.run({ ...base, mode, perm: S.codePerm, folders: mode === 'code' ? dirs.map(d => d.name) : [], skills: userSkills, connectorTools: offered, notes, fetch: !!window.seraph.fetchPage },
     { ...io, tool: async (name, a) => { here(); return modeTool(c, m, name, a); } });
 }
 
