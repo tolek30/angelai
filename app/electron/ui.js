@@ -227,13 +227,22 @@ function modelPicker() {
     // Cherub is only listed where the device offers it (not on phones)
     const hasCherub = cloud() || (st.models || []).some(id => id.startsWith('cherub-'));
     // in cloud mode the list is what the host offers
-    const offered = name => cloudModels.filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => [name, id.slice(name.length + 1)]).sort().reverse();
+    // every model is listed; the ones no machine can serve right now are greyed out
+    const everyModel = [...new Set(['cherub-0.6', 'cherub-0.5', 'halo-0.6', 'halo-0.5', 'seraph-0.6', 'seraph-0.5', ...cloudModels])];
+    const offered = name => everyModel.filter(id => id.startsWith(name.toLowerCase() + '-')).map(id => [name, id.slice(name.length + 1)]).sort().reverse();
+    const idle = (name, v) => cloud() && !cloudModels.includes(name.toLowerCase() + '-' + v);
     const list = cloud() ? ['Cherub', 'Halo', 'Seraph'].flatMap(offered) : [...(hasCherub ? ['Cherub'] : []), 'Halo', 'Seraph'].flatMap(name => versionsOf(name).reverse().map(v => [name, v]));
     // only the newest of each is listed here; older ones are under More models
     const newest = {};
     for (const [name, v] of list) if (!newest[name] || parseFloat(v) > parseFloat(newest[name])) newest[name] = v;
     const older = list.filter(([name, v]) => v !== newest[name]);
-    const modelRow = ([name, v], key) => menuRow(name + ' ' + v, { key, hint: ABOUT[name.toLowerCase() + '-' + v], badge: cloud() ? 'Cloud' : missing(name.toLowerCase() + '-' + v), on: S.model === name && version(name) === v, pick: () => choose(name, v) });
+    const modelRow = ([name, v], key) => {
+      const none = idle(name, v), on = S.model === name && version(name) === v;
+      // a greyed row cannot be picked, unless it is the one already in use
+      const row = menuRow(name + ' ' + v, { key: none ? '' : key, hint: none ? 'No available machines' : ABOUT[name.toLowerCase() + '-' + v], badge: cloud() ? (none ? '' : 'Cloud') : missing(name.toLowerCase() + '-' + v), on, off: none && !on, pick: () => choose(name, v) });
+      if (none) { row.classList.add('idle'); row.title = 'No machine is online that can run this model right now'; }
+      return row;
+    };
     list.filter(([name, v]) => v === newest[name]).forEach((m, i) => menu.append(modelRow(m, String(i + 1))));
     // moving back onto a model row closes the side menu
     menu.querySelectorAll('.opt').forEach(o => o.onmouseenter = () => { openMenu?.sub?.remove(); if (openMenu) openMenu.sub = null; });

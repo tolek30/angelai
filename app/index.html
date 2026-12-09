@@ -167,7 +167,7 @@ button.field{display:flex;align-items:center;justify-content:space-between;text-
 @keyframes pop{from{opacity:0;transform:scale(.96)}}
 .opt{display:flex;align-items:center;gap:14px;width:100%;padding:9px 11px;border-radius:11px;text-align:left;color:var(--body);font-size:.84rem}
 .opt>span{flex:1;min-width:0}.opt b{display:block;font-weight:600}.opt small{display:block;color:var(--mute);font-size:.74rem;margin-top:2px}
-.opt:hover,.opt:focus-visible{background:var(--hi);color:var(--text);outline:none}.opt.on{color:var(--text)}.opt:disabled{opacity:.4;cursor:default}
+.opt:hover,.opt:focus-visible{background:var(--hi);color:var(--text);outline:none}.opt.on{color:var(--text)}.opt:disabled{opacity:.4;cursor:default}.opt.idle{opacity:.45}.opt.idle small{color:var(--mute)}.opt.idle:disabled:hover{background:none}
 .tick{width:6px;height:11px;border:solid transparent;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;margin-right:4px}.opt.on .tick{border-color:var(--text)}
 .menu.models{width:290px}.mhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 11px 4px}.mhead+.mhead,.opt+.mhead{border-top:1px solid var(--line);margin-top:6px}.mhead b{font-size:.84rem;color:var(--text)}.mhead small{font-size:.72rem;color:var(--mute);text-align:right}
 .modelbtn{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:14px;background:var(--inset);border:1px solid var(--line);color:var(--text);white-space:nowrap}.modelbtn:hover{border-color:var(--strong)}
@@ -552,7 +552,7 @@ document.addEventListener("click",()=>$("cloudpanel")?.remove());
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("cloudpanel")?.remove()});
 document.querySelectorAll("#where button").forEach(b=>b.onclick=e=>{e.stopPropagation();setWhere(b.dataset.w)});
 // a newer version is announced under the top bar
-const VERSION="1.8.3";
+const VERSION="1.8.4";
 const newer=(a,b)=>{const x=a.split("."),y=b.split(".");for(let i=0;i<3;i++){const d=(Number(x[i])||0)-(Number(y[i])||0);if(d)return d>0}return false};
 async function checkUpdate(){
  try{
